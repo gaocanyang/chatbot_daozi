@@ -1,0 +1,30 @@
+# ---- 凭据：绝不提交 ----
+astrbot/data/cmd_config.json
+astrbot/data/api_keys.json
+*.key
+*.pem
+.env
+
+# ---- 运行时数据库与真实聊天记录 ----
+astrbot/data/data_v4.db
+astrbot/data/data_v4.db-shm
+astrbot/data/data_v4.db-wal
+astrbot/data/knowledge_base/
+astrbot/data/plugins.json
+astrbot/data/logs/
+train/curated/
+
+# ---- 本地环境 ----
+__pycache__/
+*.py[cod]
+.vscode/
+.venv/
+venv/
+*.log
+astrbot/.astrbot
+astrbot/astrbot.lock
+
+# ---- 爬虫中间产物与生成物 ----
+database/crawl_plan_failed.txt
+# manual.db 可由 data.md 用 md2sqlite.py --drop 全量重建，不入库
+database/manual.db

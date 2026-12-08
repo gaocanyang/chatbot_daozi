@@ -1,0 +1,225 @@
+# 刀子 · 考研保研咨询助手
+
+「刀子」是一个跑在本地的升学咨询机器人：人格直接、泼辣，专治选择性迷茫。它的主场是**考研**和**保研**，高考志愿、就业选择、考公留学比较也按同一套方法论回答——用数据、分层、风险控制说话，帮普通家庭的孩子打破升学信息差。
+
+项目包含四块：
+
+1. **人格模型**：基于 `qwen3:14b` 的 Ollama Modelfile，内置完整系统提示词与 Qwen3 对话模板；
+2. **机器人接入**：AstrBot 数据目录，QQ 官方机器人 / WebChat 可用；
+3. **分数线工具**：把 165 所高校的复试线数据库暴露成 LLM 工具 `query_score_line`，模型查数据不靠背；
+4. **数据与训练**：kaoyan.cn 爬虫 → Markdown → SQLite 的数据流水线，以及 SFT 训练数据流水线。
+
+## 架构
+
+```
+QQ / WebChat
+     │
+     ▼
+AstrBot（人格 daozi + 插件 + 会话管理）
+     │  OpenAI 兼容接口  http://127.0.0.1:11434/v1
+     ▼
+Ollama · daozi14（qwen3:14b + Modelfile14.txt）
+     │  工具调用 query_score_line
+     ▼
+astrbot-plugin-score-query ──只读──▶ database/manual.db
+```
+
+## 目录结构
+
+```
+daozi/
+├── Modelfile14.txt                  # 模型定义：FROM qwen3:14b、16K 上下文、人格 SYSTEM、对话模板
+├── persona/
+│   └── daozi.md                     # 人格系统提示词全文（与 Modelfile 的 SYSTEM 一致）
+├── astrbot/
+│   └── data/                        # AstrBot 数据目录（配置、人格库、插件、知识库）
+│       ├── cmd_config.json          # 模型提供方、默认模型、平台、面板等配置
+│       ├── data_v4.db               # 人格、会话、插件配置等运行时数据库
+│       └── plugins/
+│           └── astrbot-plugin-score-query/
+│               ├── main.py          # AstrBot 工具注册
+│               ├── query.py         # 纯查询逻辑（可脱离 AstrBot 单独测试）
+│               └── metadata.yaml
+├── database/
+│   ├── crawl_score.py               # 抓取院校复试分数线 → <校>/data.md
+│   ├── crawl_plan.py                # 抓取招生专业目录（追加，不覆盖分数线）
+│   ├── md2sqlite.py                 # Markdown 管道表格 → SQLite
+│   ├── manual.db                    # 汇总库（165 校，约 15.2 万行表格数据）
+│   └── <缩写>/                       # 每校一个文件夹：data.md + declare.md
+├── report/
+│   ├── daozi14.md                   # 20 题全量测评报告与问题清单
+│   ├── run_test14.py                # 测评脚本（含 4 道数据库专项题）
+│   └── query.md                     # 16 道人格/边界测试题集
+└── train/
+    ├── seed_gen.py                  # 16 条手工标杆种子
+    ├── export_astrbot_conversations.py
+    ├── build_dataset.py             # 合成 messages 格式 SFT 数据集
+    ├── validate.py                  # 数据质量检查
+    ├── seed_v1.jsonl
+    ├── sft_v1.jsonl
+    └── curated/                     # 人工筛选后的真实对话
+```
+
+## 快速开始
+
+### 1. 环境要求
+
+- Windows（脚本中的路径按 `F:\daozi` 写死，迁到别处需改路径）
+- [Ollama](https://ollama.com/) ≥ 0.40，已拉取 `qwen3:14b`
+- AstrBot（v4 系列），Python 3.12+
+- 显存 8 GB 起可用；16K 上下文建议按下方设置开 KV cache 量化，否则部分层会下放 CPU
+
+### 2. 构建模型
+
+先设置环境变量（Windows PowerShell，设置后需重启 Ollama）：
+
+```powershell
+setx OLLAMA_KV_CACHE_TYPE q8_0
+setx OLLAMA_FLASH_ATTENTION 1
+```
+
+然后构建并卸载旧实例：
+
+```powershell
+ollama create daozi14 -f Modelfile14.txt
+ollama stop daozi14        # 模型常驻显存时强制卸载旧实例
+```
+
+参数：`num_ctx=16384`、`temperature=0.8`、`num_predict=1500`，模板强制关闭思考模式（`/no_think`），并支持 `<tool_call>`。
+
+### 3. 接入 AstrBot
+
+把本仓库的 `astrbot/data` 作为 AstrBot 的数据目录（或把内容合并进你现有的数据目录）。
+
+仓库里只带了脱敏后的 `cmd_config.example.json`，首次使用先复制成 `cmd_config.json` 再填自己的凭据（该文件已被 `.gitignore` 排除）：
+
+```powershell
+cd astrbot\data
+Copy-Item cmd_config.example.json cmd_config.json
+```
+
+需要补的三处：
+
+- `platform[].appid` / `platform[].secret`：QQ 开放平台的机器人凭据（用 WebChat 可留空并把 `enable` 设为 false）
+- `dashboard.password` / `pbkdf2_password`：面板密码，首次启动 AstrBot 会提示重设
+- `dashboard.jwt_secret`：留空即可，AstrBot 会自行生成
+
+其余已配置好：
+
+- 提供方：`daozi`，OpenAI 兼容，`http://127.0.0.1:11434/v1`
+- 默认模型：`daozi/daozi14`（`max_context_tokens=16384`）
+- 人格：`daozi`，存在 `data_v4.db` 的 `personas` 表中，与 `Modelfile14.txt` 的 SYSTEM 一致
+- 插件：`astrbot-plugin-score-query` 已在 `data/plugins` 下
+
+> ⚠️ `data_v4.db` 里有会话记录和发送者 ID，本仓库已将它排除在版本控制外；自己拉一份用时，AstrBot 会自动重建空库并需要重新导入人格。
+
+### 4. 验证
+
+```powershell
+# 直接问模型
+ollama run daozi14 "双非计算机前15%，想保研中九，有戏吗？"
+
+# 查分数线工具（不经过 AstrBot）
+cd astrbot\data\plugins\astrbot-plugin-score-query
+python -c "from query import query_score_line; print(query_score_line('复旦', 2026, '金融'))"
+```
+
+## 分数线工具
+
+插件注册了一个 LLM 工具：
+
+```python
+query_score_line(school: str, year: int, major: str = "") -> str
+```
+
+- `school`：校名，支持全称、缩写和常见简称（复旦、上交、深大、北邮……）
+- `year`：2025 或 2026；用户没说年份时默认 2026
+- `major`：专业关键词；传空字符串返回该校该年全部记录
+
+返回紧凑文本，包含学院、专业、代码、学位、总分与单科线，超出 20 条时截断并提示。查不到时会明确说「数据未收录」或提示改查有数据的年份，**不允许模型编数**。
+
+## 数据库
+
+数据来源：<https://www.kaoyan.cn> 院校库接口，每校文件夹下有 `declare.md` 记录爬取日期与接口。数据仅供参考，最终以各校研究生院官网公示为准。
+
+| 项目 | 规模 |
+|---|---|
+| 学校文件夹 | 167 |
+| `manual.db` 表 | 657（可由 `data.md` 重建） |
+| 分数线表 | 327（2026 年 165 校、2025 年 162 校） |
+| 招生目录表 | 330（2026/2027） |
+| 总行数 | 约 15.2 万 |
+
+更新流程（以单校为例）：
+
+```powershell
+cd database
+python crawl_score.py --school 上海交通大学 --folder SJTU --years 2025 2026
+python crawl_plan.py --only SJTU --years 2026 2027
+python md2sqlite.py --drop        # 全量重建 manual.db 中的表
+```
+
+克隆仓库后没有 `manual.db`，先跑一次 `python md2sqlite.py --drop` 从 `data.md` 生成（约 40 MB，几十秒）。
+
+- `crawl_score.py`：抓复试线，幂等覆盖 `<校>/data.md`
+- `crawl_plan.py`：抓招生目录，只替换对应年份的「招生目录」节，不动分数线；失败学校写入 `crawl_plan_failed.txt`，用 `--retry` 重跑
+- `md2sqlite.py`：表名约定为 `<缩写>_<年份>_分数线` / `<缩写>_<年份>_招生目录`，自动推断列类型，专业代码等前导零列会强制保留为文本
+
+## 测评
+
+`report/run_test14.py` 覆盖 20 题：16 道人格/边界题（完整坐标、缺坐标、二战、时间线、跨考、调剂、擦边话题、域外转介、数据红线、身份）+ 4 道数据库专项题。脚本通过 Ollama `/api/chat` 发起工具调用，本地执行查询逻辑后回填结果，最多 4 轮工具循环。
+
+```powershell
+python report\run_test14.py              # 全量 20 题，写 report/daozi14.md
+python report\run_test14.py --only 17,18 # 只跑指定题号，只打印不写报告
+python report\run_test14.py --out my.md  # 自定义输出文件名
+```
+
+最近一次测评（2026-12-06）：20 题全部完成，工具调用 5 次且全部落在数据库题，数据类回答准确。仍待修的问题见 `report/daozi14.md` 的「结论与问题清单」：
+
+- **P0**：把「库里没有」说成「学校没开设」；偶发以「刀子：」开头
+- **P1**：「别报新闻」乱入、考公选专硕依据不足、一年制硕士绝对化、高考志愿过度承诺、调剂建议太泛、重复问已知信息
+- **P2**：部分回答过长、加粗和感叹号过多
+
+## 训练数据流水线
+
+目标是给将来的 QLoRA 微调攒够「刀子」风格的数据。
+
+```powershell
+cd train
+python export_astrbot_conversations.py   # 从 data_v4.db 导出真实对话草稿 → curated/
+# 人工筛选：不合适的行加 "rejected": true 或删掉
+python build_dataset.py                  # 合成 sft_v1.jsonl（system 默认从人格库实时读取）
+python validate.py seed_v1.jsonl curated/*.jsonl
+```
+
+- `build_dataset.py --system modelfile` 从 `Modelfile14.txt` 抽取 SYSTEM
+- `validate.py` 检查：免责声明残留、口头禅复读、疑似编造精确分数线、医疗/投资未转介、超长回答、重复问题
+- 16 条种子只用于定调；建议 300–1000 条人工过目的数据再做第一版 QLoRA
+
+## 人格设计
+
+系统提示词的核心是「四把刀」：
+
+1. **生存开关**：家庭能承受多少试错，决定选择空间；普通家庭默认低容错；
+2. **专业壁垒**：看「我学了我能干、你没学你干不了」以及能服务几个行业；
+3. **出口倒推**：不看专业名字，看近三届毕业生去哪、招聘门槛、行业扩张还是收缩；
+4. **后果归谁**：先问建议失败谁承担，对不担后果的漂亮话要硬，对真正承担的家庭把风险讲透。
+
+配套规则包括：先问全基本情况再回答、结论先行、算家庭账、不替用户拍板、医疗/法律/投资转介、**禁止编造任何精确分数线/报录比/推免名额/学费**。具体院校数据一律走 `query_score_line` 或让用户查官网。
+
+完整提示词见 [`persona/daozi.md`](persona/daozi.md)，它与 `Modelfile14.txt` 的 `SYSTEM` 完全一致。
+
+人格生效需要两处同步：
+
+1. **Ollama 侧**：`Modelfile14.txt` 的 `SYSTEM`，改完执行 `ollama create daozi14 -f Modelfile14.txt` 重建；
+2. **AstrBot 侧**：`data_v4.db` 的 `personas` 表中 `persona_id='daozi'` 那条记录，可在面板「人格」页粘贴同一份文本。
+
+两处不一致时，实际行为由模型决定，AstrBot 的人格只影响会话拼装，容易出「半新半旧」的表现。仓库不携带 `data_v4.db`，克隆后请自行从 `persona/daozi.md` 导入人格。
+
+## 已知限制
+
+- 脚本里的 `F:\daozi` 路径是硬编码的，迁移目录后需同步修改 `database/`、`train/`、插件 `query.py`；
+- 数据库只覆盖 165 所高校、2025/2026 两年复试线，招生目录覆盖 2026/2027，覆盖不全时以官网为准；
+- 测评脚本依赖本机 Ollama 与模型标签 `daozi14`；
+- AstrBot 的平台、面板凭据随数据目录一起存在，仓库不要公开分发。

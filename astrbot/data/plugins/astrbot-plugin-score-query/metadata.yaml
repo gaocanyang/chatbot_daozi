@@ -1,0 +1,4 @@
+name: astrbot-plugin-score-query
+desc: 考研复试分数线查询工具（读取 manual.db，165 所高校 2025/2026）
+author: daozi
+version: v1.0
