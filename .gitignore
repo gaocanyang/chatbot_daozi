@@ -1,10 +1,12 @@
-# 本地运行目录
+# ---- AstrBot 运行根目录：配置、凭据、会话库、插件联接，整体不入库 ----
 astrbot/
+
+# ---- 凭据：绝不提交 ----
 *.key
 *.pem
 .env
 
-# ---- 运行时数据库与真实聊天记录 ----
+# ---- 真实聊天记录 ----
 train/curated/
 
 # ---- 本地环境 ----
@@ -14,8 +16,6 @@ __pycache__/
 .venv/
 venv/
 *.log
-astrbot/.astrbot
-astrbot/astrbot.lock
 
 # ---- 爬虫中间产物与生成物 ----
 database/crawl_plan_failed.txt
