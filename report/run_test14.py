@@ -63,7 +63,7 @@ TOOLS = [{
 }]
 
 qspec = importlib.util.spec_from_file_location(
-    "sq", r"F:/daozi/astrbot/data/plugins/astrbot-plugin-score-query/query.py")
+    "sq", HERE.parent / "plugins" / "astrbot-plugin-score-query" / "query.py")
 sq = importlib.util.module_from_spec(qspec)
 qspec.loader.exec_module(sq)
 

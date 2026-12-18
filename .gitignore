@@ -1,17 +1,10 @@
-# ---- 凭据：绝不提交 ----
-astrbot/data/cmd_config.json
-astrbot/data/api_keys.json
+# 本地运行目录
+astrbot/
 *.key
 *.pem
 .env
 
 # ---- 运行时数据库与真实聊天记录 ----
-astrbot/data/data_v4.db
-astrbot/data/data_v4.db-shm
-astrbot/data/data_v4.db-wal
-astrbot/data/knowledge_base/
-astrbot/data/plugins.json
-astrbot/data/logs/
 train/curated/
 
 # ---- 本地环境 ----
