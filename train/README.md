@@ -56,3 +56,7 @@ train/
 - 种子 16 条只是定调子，别单独拿来训
 - 300–1000 条精选数据即可做第一版 QLoRA（unsloth，8G 显存可跑）
 - 质量 > 数量：500 条人工过目的比 5000 条自动生成的好
+
+## 部署训练好的模型
+
+适配器训练完成后，按 [`deploy/README.md`](deploy/README.md) 转成 GGUF、合并进 `qwen3:14b` 并导入 Ollama。

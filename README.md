@@ -39,6 +39,7 @@ daozi/
 │           └── astrbot-plugin-score-query/
 │               ├── main.py          # AstrBot 工具注册
 │               ├── query.py         # 纯查询逻辑（可脱离 AstrBot 单独测试）
+│               ├── cli.py           # 终端聊天入口（模型调用查分工具，不经过 AstrBot）
 │               └── metadata.yaml
 ├── database/
 │   ├── crawl_score.py               # 抓取院校复试分数线 → <校>/data.md
@@ -57,6 +58,7 @@ daozi/
     ├── validate.py                  # 数据质量检查
     ├── seed_v1.jsonl
     ├── sft_v1.jsonl
+    ├── deploy/                      # 把训练好的 LoRA 合并进模型并导入 Ollama，见 deploy/README.md
     └── curated/                     # 人工筛选后的真实对话
 ```
 
@@ -98,7 +100,7 @@ cd astrbot\data
 Copy-Item cmd_config.example.json cmd_config.json
 ```
 
-需要补的三处：
+需要手动补的三处：
 
 - `platform[].appid` / `platform[].secret`：QQ 开放平台的机器人凭据（用 WebChat 可留空并把 `enable` 设为 false）
 - `dashboard.password` / `pbkdf2_password`：面板密码，首次启动 AstrBot 会提示重设
@@ -113,13 +115,17 @@ Copy-Item cmd_config.example.json cmd_config.json
 
 > ⚠️ `data_v4.db` 里有会话记录和发送者 ID，本仓库已将它排除在版本控制外；自己拉一份用时，AstrBot 会自动重建空库并需要重新导入人格。
 
-### 4. 验证
+### 4. 本地测试
 
 ```powershell
-# 直接问模型
+# 直接问模型。ollama run 不会执行工具，只适合看人格风格
 ollama run daozi14 "双非计算机前15%，想保研中九，有戏吗？"
 
-# 查分数线工具（不经过 AstrBot）
+# 在终端里聊天，模型会调用查分工具（不经过 AstrBot）；不带参数是交互模式，/exit 退出；--model 可指定其他模型
+python astrbot\data\plugins\astrbot-plugin-score-query\cli.py
+python astrbot\data\plugins\astrbot-plugin-score-query\cli.py "复旦金融2026年复试线"   # 只问一句就退出
+
+# 只测查询函数
 cd astrbot\data\plugins\astrbot-plugin-score-query
 python -c "from query import query_score_line; print(query_score_line('复旦', 2026, '金融'))"
 ```
@@ -137,6 +143,10 @@ query_score_line(school: str, year: int, major: str = "") -> str
 - `major`：专业关键词；传空字符串返回该校该年全部记录
 
 返回紧凑文本，包含学院、专业、代码、学位、总分与单科线，超出 20 条时截断并提示。查不到时会明确说「数据未收录」或提示改查有数据的年份，**不允许模型编数**。
+
+## 部署微调模型
+
+训练得到的 LoRA 适配器按 [`train/deploy/README.md`](train/deploy/README.md) 落地，共三步：转成 GGUF、原地合并进 `qwen3:14b` 的副本、`ollama create` 导入。合并不产生中间格式，磁盘只需多一份模型的大小（约 8.6 GB），本机实测合并一次约 12 分钟。`python train/deploy/merge_lora.py --self-test --base qwen3:14b` 可以随时确认编解码仍然正确。
 
 ## 数据库
 
