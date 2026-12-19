@@ -4,8 +4,8 @@
 
 项目包含四块：
 
-1. **人格模型**：基于 `qwen3:14b` 的 Ollama Modelfile，内置完整系统提示词与 Qwen3 对话模板；
-2. **机器人接入**：AstrBot 数据目录，QQ 官方机器人 / WebChat 可用；
+1. **人格模型**：基于 `qwen3:14b` 的 Ollama Modelfile，内置系统提示词（仅供终端和测评路径）与 Qwen3 对话模板；
+2. **机器人接入**：自建插件放在 `plugins/`，挂进本机的 AstrBot 运行目录，QQ 官方机器人 / WebChat 可用；
 3. **分数线工具**：把 165 所高校的复试线数据库暴露成 LLM 工具 `query_score_line`，模型查数据不靠背；
 4. **数据与训练**：kaoyan.cn 爬虫 → Markdown → SQLite 的数据流水线，以及 SFT 训练数据流水线。
 
@@ -28,19 +28,23 @@ astrbot-plugin-score-query ──只读──▶ database/manual.db
 
 ```
 daozi/
-├── Modelfile14.txt                  # 模型定义：FROM qwen3:14b、16K 上下文、人格 SYSTEM、对话模板
+├── Modelfile14.txt                  # 模型定义：FROM qwen3:14b、16K 上下文、对话模板；其中的 SYSTEM 只供终端和测评路径
 ├── persona/
-│   └── daozi.md                     # 人格系统提示词全文（与 Modelfile 的 SYSTEM 一致）
-├── astrbot/
-│   └── data/                        # AstrBot 数据目录（配置、人格库、插件、知识库）
-│       ├── cmd_config.json          # 模型提供方、默认模型、平台、面板等配置
+│   └── daozi.md                     # 人格系统提示词全文，需同步到 Modelfile 和 AstrBot 的「人格设定」
+├── plugins/
+│   └── astrbot-plugin-score-query/  # 插件源码（唯一副本，git 跟踪）
+│       ├── main.py                  # AstrBot 工具注册
+│       ├── query.py                 # 纯查询逻辑（可脱离 AstrBot 单独测试）
+│       ├── cli.py                   # 终端聊天入口（模型调用查分工具，不经过 AstrBot）
+│       └── metadata.yaml
+├── deploy/
+│   └── cmd_config.example.json      # 脱敏后的 AstrBot 配置示例
+├── astrbot/                         # AstrBot 运行根目录，整体不入库
+│   └── data/
+│       ├── cmd_config.json          # 含平台与面板凭据，由 deploy/ 的示例复制而来
 │       ├── data_v4.db               # 人格、会话、插件配置等运行时数据库
 │       └── plugins/
-│           └── astrbot-plugin-score-query/
-│               ├── main.py          # AstrBot 工具注册
-│               ├── query.py         # 纯查询逻辑（可脱离 AstrBot 单独测试）
-│               ├── cli.py           # 终端聊天入口（模型调用查分工具，不经过 AstrBot）
-│               └── metadata.yaml
+│           └── astrbot-plugin-score-query    # 目录联接（junction），指向上面的 plugins/ 那份源码
 ├── database/
 │   ├── crawl_score.py               # 抓取院校复试分数线 → <校>/data.md
 │   ├── crawl_plan.py                # 抓取招生专业目录（追加，不覆盖分数线）
@@ -88,17 +92,31 @@ ollama stop daozi14        # 模型常驻显存时强制卸载旧实例
 ```
 
 参数：`num_ctx=16384`、`temperature=0.8`、`num_predict=1500`，模板强制关闭思考模式（`/no_think`），并支持 `<tool_call>`。
+Modelfile 里的 `SYSTEM` 只对 `ollama run`、`cli.py` 和测评脚本生效。机器人走 AstrBot，人格来自 WebUI 的「人格设定」，见「人格设计」。
 
 ### 3. 接入 AstrBot
 
-把本仓库的 `astrbot/data` 作为 AstrBot 的数据目录（或把内容合并进你现有的数据目录）。
+`astrbot/` 是 AstrBot 的运行根目录，配置、凭据、会话库都在里面，整体不入库。插件源码只有 `plugins/` 下的一份，用目录联接（junction）挂进运行目录，AstrBot 照常从 `data/plugins` 加载。
 
-仓库里只带了脱敏后的 `cmd_config.example.json`，首次使用先复制成 `cmd_config.json` 再填自己的凭据（该文件已被 `.gitignore` 排除）：
+全新克隆时 `astrbot/` 不存在，在仓库根目录按下面三步搭起来；本机已有运行目录的话只需第 2 步：
 
 ```powershell
-cd astrbot\data
-Copy-Item cmd_config.example.json cmd_config.json
+# 1) 初始化运行目录：生成 .astrbot 标记和 data\ 骨架
+mkdir astrbot
+cd astrbot
+astrbot init -y
+cd ..
+
+# 2) 挂插件：联接的目录名必须保持 astrbot-plugin-score-query，目标必须是绝对路径
+New-Item -ItemType Junction `
+  -Path "$PWD\astrbot\data\plugins\astrbot-plugin-score-query" `
+  -Target "$PWD\plugins\astrbot-plugin-score-query"
+
+# 3) 复制脱敏后的配置示例；cmd_config.json 含凭据，不入库
+Copy-Item deploy\cmd_config.example.json astrbot\data\cmd_config.json
 ```
+
+启动时回到 `astrbot` 目录执行 `astrbot run`，AstrBot 以当前目录为运行根目录。之后改了插件源码，在面板里重载插件即可生效。
 
 需要手动补的三处：
 
@@ -110,10 +128,10 @@ Copy-Item cmd_config.example.json cmd_config.json
 
 - 提供方：`daozi`，OpenAI 兼容，`http://127.0.0.1:11434/v1`
 - 默认模型：`daozi/daozi14`（`max_context_tokens=16384`）
-- 人格：`daozi`，存在 `data_v4.db` 的 `personas` 表中，与 `Modelfile14.txt` 的 SYSTEM 一致
-- 插件：`astrbot-plugin-score-query` 已在 `data/plugins` 下
+- 人格：`daozi`，在 WebUI「人格设定」里维护，存于 `data_v4.db`。机器人只认这一份，Modelfile 的 `SYSTEM` 在这条路径上不生效
+- 插件：`astrbot-plugin-score-query` 通过目录联接挂在 `data/plugins` 下
 
-> ⚠️ `data_v4.db` 里有会话记录和发送者 ID，本仓库已将它排除在版本控制外；自己拉一份用时，AstrBot 会自动重建空库并需要重新导入人格。
+> ⚠️ `astrbot/` 整个目录不入库：`cmd_config.json` 里有平台和面板凭据，`data_v4.db` 里有会话记录和发送者 ID。自己拉一份用时，AstrBot 会自动重建空库，并需要按「人格设计」一节重新建 `daozi` 人格。
 
 ### 4. 本地测试
 
@@ -122,11 +140,11 @@ Copy-Item cmd_config.example.json cmd_config.json
 ollama run daozi14 "双非计算机前15%，想保研中九，有戏吗？"
 
 # 在终端里聊天，模型会调用查分工具（不经过 AstrBot）；不带参数是交互模式，/exit 退出；--model 可指定其他模型
-python astrbot\data\plugins\astrbot-plugin-score-query\cli.py
-python astrbot\data\plugins\astrbot-plugin-score-query\cli.py "复旦金融2026年复试线"   # 只问一句就退出
+python plugins\astrbot-plugin-score-query\cli.py
+python plugins\astrbot-plugin-score-query\cli.py "复旦金融2026年复试线"   # 只问一句就退出
 
 # 只测查询函数
-cd astrbot\data\plugins\astrbot-plugin-score-query
+cd plugins\astrbot-plugin-score-query
 python -c "from query import query_score_line; print(query_score_line('复旦', 2026, '金融'))"
 ```
 
@@ -178,6 +196,7 @@ python md2sqlite.py --drop        # 全量重建 manual.db 中的表
 ## 测评
 
 `report/run_test14.py` 覆盖 20 题：16 道人格/边界题（完整坐标、缺坐标、二战、时间线、跨考、调剂、擦边话题、域外转介、数据红线、身份）+ 4 道数据库专项题。脚本通过 Ollama `/api/chat` 发起工具调用，本地执行查询逻辑后回填结果，最多 4 轮工具循环。
+测评直接调用 Ollama `/api/chat`，不带 system 消息，用的是 Modelfile 里的 `SYSTEM`；它既不经过 AstrBot，也不读 WebUI 里的人格。两份人格不一致时，测评结果不代表机器人的表现。
 
 ```powershell
 python report\run_test14.py              # 全量 20 题，写 report/daozi14.md
@@ -218,18 +237,26 @@ python validate.py seed_v1.jsonl curated/*.jsonl
 
 配套规则包括：先问全基本情况再回答、结论先行、算家庭账、不替用户拍板、医疗/法律/投资转介、**禁止编造任何精确分数线/报录比/推免名额/学费**。具体院校数据一律走 `query_score_line` 或让用户查官网。
 
-完整提示词见 [`persona/daozi.md`](persona/daozi.md)，它与 `Modelfile14.txt` 的 `SYSTEM` 完全一致。
+完整提示词见 [`persona/daozi.md`](persona/daozi.md)。它是仓库里唯一的人格文本，目前与 `Modelfile14.txt` 的 `SYSTEM`、AstrBot 里的 `daozi` 人格三份完全一致。
 
-人格生效需要两处同步：
+人格有两份副本，各自服务的路径不同：
 
-1. **Ollama 侧**：`Modelfile14.txt` 的 `SYSTEM`，改完执行 `ollama create daozi14 -f Modelfile14.txt` 重建；
-2. **AstrBot 侧**：`data_v4.db` 的 `personas` 表中 `persona_id='daozi'` 那条记录，可在面板「人格」页粘贴同一份文本。
+| 路径 | 生效的人格 | 怎么改 |
+|---|---|---|
+| 机器人（AstrBot，QQ / WebChat） | WebUI「人格设定」里的 `daozi`，存于 `data_v4.db` | 在 WebUI 里编辑并保存 |
+| 终端 `cli.py`、测评 `report/run_test14.py`、`ollama run` | `Modelfile14.txt` 的 `SYSTEM` | 改文件后执行 `ollama create daozi14 -f Modelfile14.txt` |
 
-两处不一致时，实际行为由模型决定，AstrBot 的人格只影响会话拼装，容易出「半新半旧」的表现。仓库不携带 `data_v4.db`，克隆后请自行从 `persona/daozi.md` 导入人格。
+AstrBot 把 WebUI 里的人格作为 system 消息随请求发出，Ollama 收到后用它整体替换 Modelfile 的 `SYSTEM`，两者不会拼接（Ollama 0.40 实测）。所以在机器人这条路径上 Modelfile 的 `SYSTEM` 不生效，WebUI 里的 `daozi` 是唯一一份。
+
+改人格的流程：先改 `persona/daozi.md`，再同步到上表两处。只改一处不会出现「半新半旧」，但会让机器人和测评跑在不同的人格上，测评结果就不再代表机器人的实际状态。
+
+仓库不携带 `data_v4.db`，克隆后在 WebUI「人格设定」里新建 `daozi`，内容粘贴 `persona/daozi.md`。
 
 ## 已知限制
 
 - 脚本里的 `F:\daozi` 路径是硬编码的，迁移目录后需同步修改 `database/`、`train/`、插件 `query.py`；
+- `astrbot\data\plugins\astrbot-plugin-score-query` 是本机建立的目录联接，不随仓库走：换机器或挪动仓库目录后要重建，删除联接用 `cmd /c rmdir`（只删联接，不动源码）。面板里对这个插件点「卸载」或覆盖安装会失败，属预期行为；
 - 数据库只覆盖 165 所高校、2025/2026 两年复试线，招生目录覆盖 2026/2027，覆盖不全时以官网为准；
 - 测评脚本依赖本机 Ollama 与模型标签 `daozi14`；
-- AstrBot 的平台、面板凭据随数据目录一起存在，仓库不要公开分发。
+- 人格有两份副本：机器人读 WebUI 里的人格，终端和测评读 Modelfile 的 `SYSTEM`，改人格要两处同步；
+- 平台、面板凭据和会话记录都在不入库的 `astrbot/` 里；把运行目录拷给别人之前，先删掉 `cmd_config.json` 和 `data_v4.db`。
