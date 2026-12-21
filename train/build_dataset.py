@@ -1,27 +1,39 @@
 # -*- coding: utf-8 -*-
-"""合成最终 SFT 数据集: {"messages": [system, user, assistant]}。
+r"""合成最终 SFT 数据集: {"messages": [system, user, assistant]}。
 
 用法示例:
   python build_dataset.py                          # seed + curated 全部来源
   python build_dataset.py --source seed_v1.jsonl   # 只用种子
   python build_dataset.py --system-file short.txt  # 换短人格时用
+  python build_dataset.py --db 别处\data_v4.db     # AstrBot 运行目录不在仓库里时
 
 system 提示词默认从 AstrBot 数据库的 daozi 人格实时读取,
 以后人格改版后重新跑一遍本脚本即可同步, 不用动数据本身。
+所有路径都相对脚本自身位置定位, 仓库放在哪个目录都行。
 """
 import argparse
 import json
 import random
 import sqlite3
+import urllib.parse
 from pathlib import Path
 
-HERE = Path(__file__).parent
-DB = Path(r"F:\daozi\astrbot\data\data_v4.db")
-MODELFILE = Path(r"F:\daozi\Modelfile14.txt")
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent                                   # 仓库根目录
+DB = ROOT / "astrbot" / "data" / "data_v4.db"        # 仓库内 AstrBot 运行目录的数据库, 在别处时用 --db
+MODELFILE = ROOT / "Modelfile14.txt"
 
 
-def persona_from_db():
-    con = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+def ro_uri(path: Path) -> str:
+    # 路径里的 # ? % 等字符在 SQLite URI 里有特殊含义, 需转义
+    return "file:" + urllib.parse.quote(path.as_posix(), safe="/:") + "?mode=ro"
+
+
+def persona_from_db(db: Path):
+    if not db.is_file():
+        raise SystemExit(f"找不到 {db}。仓库不携带 AstrBot 运行目录: "
+                         "运行目录在别处时用 --db 指定, 或改用 --system modelfile。")
+    con = sqlite3.connect(ro_uri(db), uri=True)
     row = con.execute(
         "select system_prompt from personas where persona_id='daozi'"
     ).fetchone()
@@ -31,8 +43,8 @@ def persona_from_db():
     return row[0]
 
 
-def persona_from_modelfile():
-    txt = MODELFILE.read_text(encoding="utf-8")
+def persona_from_modelfile(modelfile: Path):
+    txt = modelfile.read_text(encoding="utf-8")
     start = txt.index('SYSTEM """') + len('SYSTEM """')
     return txt[start : txt.index('"""', start)].strip()
 
@@ -75,6 +87,8 @@ def main():
     ap.add_argument("--out", default="sft_v1.jsonl")
     ap.add_argument("--system", default="db", choices=["db", "modelfile"])
     ap.add_argument("--system-file", default=None, help="从文件读 system, 优先级最高")
+    ap.add_argument("--db", type=Path, default=DB, help="AstrBot 的 data_v4.db (默认: 仓库内 astrbot/data/)")
+    ap.add_argument("--modelfile", type=Path, default=MODELFILE, help="--system modelfile 时读取的 Modelfile")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -82,9 +96,9 @@ def main():
     if args.system_file:
         system = Path(args.system_file).read_text(encoding="utf-8").strip()
     elif args.system == "db":
-        system = persona_from_db()
+        system = persona_from_db(args.db)
     else:
-        system = persona_from_modelfile()
+        system = persona_from_modelfile(args.modelfile)
 
     samples, skipped, files = load_sources(args.source)
 

@@ -19,9 +19,9 @@ train/
 ## 日常流程
 
 1. **攒真实对话**：QQ/webchat 里正常使用即可，AstrBot 自动存库。
-2. **定期导出**：`python export_astrbot_conversations.py` → `curated/astrbot_日期.jsonl`
+2. **定期导出**：`python export_astrbot_conversations.py` → `curated/astrbot_日期.jsonl`（默认读仓库内 `astrbot/data/data_v4.db`，在别处时加 `--db 路径`）
 3. **人工筛选**（见下方清单），不合格的行加 `"rejected": true` 或直接删。
-4. **合成**：`python build_dataset.py`（system 会从数据库实时读当前 daozi 人格）。
+4. **合成**：`python build_dataset.py`（system 会从数据库实时读当前 daozi 人格；没有 `data_v4.db` 时加 `--system modelfile`）。
 5. **检查**：`python validate.py seed_v1.jsonl curated/*.jsonl`
 
 数据格式（中间态和最终态）：

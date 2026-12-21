@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 """考研复试分数线查询（纯逻辑层，不依赖 AstrBot，可独立测试）。
 
-数据来源: F:\\daozi\\database\\manual.db
+数据来源: <仓库根目录>/database/manual.db，位置由 _db_path() 自动定位，不写死绝对路径
 表命名:  <缩写>_<年份>_分数线   （缩写可能有下划线, 如 NCEPU_BD_2025_分数线）
 校名索引: 扫描 database\\<缩写>\\data.md 的首行标题 "# <校名> 考研分数线"
 """
+import os
 import sqlite3
+import urllib.parse
 from pathlib import Path
 
-DB_PATH = Path(r"F:\daozi\database\manual.db")
-DATA_ROOT = DB_PATH.parent
+ENV_DB_PATH = "DAOZI_DB_PATH"   # manual.db 不在仓库里时，用这个环境变量指定它的完整路径
 ROW_LIMIT = 20
 
 # 常用简称 -> 文件夹缩写（全名匹配交给模糊逻辑，这里只放"缩写对不上"的口语简称）
@@ -31,6 +32,39 @@ ALIASES = {
 }
 
 _schools_cache = None
+DB_PATH = None                  # manual.db 的位置，首次查询时由 _db_path() 确定并缓存
+
+
+def _db_path() -> Path:
+    """定位 manual.db：环境变量优先，否则从本文件所在目录逐级向上找 database/manual.db。
+
+    本文件可能从仓库的 plugins/ 下直接运行，也可能经目录联接挂在 astrbot/data/plugins/ 下，
+    层数不固定，所以逐级向上找；resolve() 会穿过目录联接回到源码所在的位置。
+    """
+    global DB_PATH
+    if DB_PATH is not None:
+        return DB_PATH
+    env = os.environ.get(ENV_DB_PATH)
+    if env:
+        found = Path(env).expanduser()
+        if not found.is_file():
+            raise FileNotFoundError(f"环境变量 {ENV_DB_PATH} 指向的文件不存在: {env}")
+    else:
+        here = Path(__file__).resolve().parent
+        found = next((d / "database" / "manual.db" for d in here.parents
+                      if (d / "database" / "manual.db").is_file()), None)
+        if found is None:
+            raise FileNotFoundError(
+                f"找不到 database/manual.db（已从 {here} 逐级向上查找）。"
+                f"请在仓库根目录运行 python database/md2sqlite.py 生成，"
+                f"或设置环境变量 {ENV_DB_PATH} 指向 manual.db 的完整路径。")
+    DB_PATH = found
+    return DB_PATH
+
+
+def _ro_uri(path: Path) -> str:
+    """只读打开的 SQLite URI；路径里的空格、#、?、% 等字符按 URI 规则转义。"""
+    return "file:" + urllib.parse.quote(path.as_posix(), safe="/:") + "?mode=ro"
 
 
 def load_schools() -> dict:
@@ -38,7 +72,7 @@ def load_schools() -> dict:
     global _schools_cache
     if _schools_cache is None:
         schools = {}
-        for d in sorted(DATA_ROOT.iterdir()):
+        for d in sorted(_db_path().parent.iterdir()):
             f = d / "data.md"
             if not f.is_file():
                 continue
@@ -102,7 +136,7 @@ def query_score_line(school: str, year, major: str = "", academy: str = "") -> s
     except (TypeError, ValueError):
         return f"年份参数无效：{year!r}（应为 2025 或 2026）"
 
-    con = sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True)
+    con = sqlite3.connect(_ro_uri(_db_path()), uri=True)
     tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
     table = f"{abbr}_{year}_分数线"
     if table not in tables:

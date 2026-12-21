@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CLI = HERE.parent.parent / "astrbot" / "data" / "plugins" / "astrbot-plugin-score-query" / "cli.py"
+CLI = HERE.parent.parent / "plugins" / "astrbot-plugin-score-query" / "cli.py"   # 仓库里跟踪的插件源码, 不依赖 AstrBot 运行目录
 API = "http://127.0.0.1:11434/api/chat"
 
 # (问题, 答案里必须出现的数字) —— 期望值来自 manual.db
