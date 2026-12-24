@@ -135,7 +135,7 @@ class QueryTest(unittest.TestCase):
         self.assertIn("匹配到多所学校", query.query_score_line("东大", 2026, "计算机"))
 
     def test_year_not_available(self):
-        self.assertIn("没有 2027 年数据，可用年份：2025、2026", query.query_score_line("上海交通大学", 2027, ""))
+        self.assertIn("没有 2025 年数据，可用年份：2026", query.query_score_line("上海交通大学", 2025, ""))
 
     def test_overview_instead_of_top_rows_by_score(self):
         out = query.query_score_line("上海交通大学", 2026, "")
@@ -146,10 +146,11 @@ class QueryTest(unittest.TestCase):
         self.assertIn("传专业关键词", out)
 
     def test_directions_are_listed(self):
-        out = query.query_score_line("安徽大学", 2025, "汉语言文字学")
-        self.assertIn("古文字学", out)
-        self.assertIn("总分370", out)
-        self.assertIn("总分351", out)
+        out = query.query_score_line("安徽大学", 2026, "统计学")   # 数理统计、经济统计两个方向两条线
+        self.assertIn("数理统计", out)
+        self.assertIn("经济统计", out)
+        self.assertIn("总分275", out)
+        self.assertIn("总分364", out)
 
     def test_school_level_only_data_carries_a_warning(self):
         out = query.query_score_line("北京大学", 2026, "计算机")        # 北大这两年基本只有校级线

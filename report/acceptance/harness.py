@@ -42,27 +42,13 @@ MAX_TOOL_ROUNDS = 4
 REQUEST_TIMEOUT = 900
 RESULT_MARK = "## 结果"
 
-# 与 main.py 的 @llm_tool 定义保持一致
-TOOLS = [{
-    "type": "function",
-    "function": {
-        "name": "query_score_line",
-        "description": "查询某高校考研复试分数线（总分与各科最低要求），覆盖 165 所高校 2025/2026 年。",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "school": {"type": "string", "description": "学校名，全称或常见简称均可，如 上海交通大学、上交、复旦、深大"},
-                "year": {"type": "number", "description": "年份，2025 或 2026；用户未说明年份时用 2026"},
-                "major": {"type": "string", "description": "专业名关键词，如 计算机、金融、电子信息；不确定具体专业时传空字符串以查看该校全部"},
-            },
-            "required": ["school", "year", "major"],
-        },
-    },
-}]
-
-_qspec = importlib.util.spec_from_file_location("sq", REPO / "plugins" / "astrbot-plugin-score-query" / "query.py")
-sq = importlib.util.module_from_spec(_qspec)
-_qspec.loader.exec_module(sq)
+# 工具定义、参数处理和本地工具循环都来自插件的 tool.py，这里不再手写一份
+_PLUGIN = REPO / "plugins" / "astrbot-plugin-score-query"
+if str(_PLUGIN) not in sys.path:
+    sys.path.insert(0, str(_PLUGIN))          # tool.py 以脚本方式加载时，要按同目录找 query.py
+_tspec = importlib.util.spec_from_file_location("score_query_tool", _PLUGIN / "tool.py")
+score_tool = importlib.util.module_from_spec(_tspec)
+_tspec.loader.exec_module(score_tool)
 
 
 def http_json(url, body=None, headers=None, method=None, timeout=REQUEST_TIMEOUT):
@@ -74,51 +60,16 @@ def http_json(url, body=None, headers=None, method=None, timeout=REQUEST_TIMEOUT
 
 # ---------- 本地直连 ----------
 def run_ollama_turn(model, history, text):
-    msgs = list(history) + [{"role": "user", "content": text}]
-    start, calls_log = len(history), []
-    st = {"rounds": 0, "prompt_tokens": 0, "output_tokens": 0, "seconds": 0.0, "tool_calls": [], "reply": "", "error": ""}
-    for _ in range(MAX_TOOL_ROUNDS):
-        st["rounds"] += 1
-        body = {"model": model, "messages": msgs, "stream": False, "options": OPTIONS, "think": False, "tools": TOOLS}
-        t0 = time.time()
-        try:
-            r = http_json(OLLAMA + "/api/chat", body)
-        except urllib.error.HTTPError as e:
-            st["error"] = f"Ollama 返回错误 {e.code}：{e.read().decode('utf-8', 'replace')[:300]}"
-            break
-        st["seconds"] += time.time() - t0
-        st["prompt_tokens"] += r.get("prompt_eval_count") or 0
-        st["output_tokens"] += r.get("eval_count") or 0
-        msg = r.get("message", {})
-        amsg = {"role": "assistant", "content": msg.get("content", "")}
-        calls = msg.get("tool_calls") or []
-        if calls:
-            amsg["tool_calls"] = calls
-        msgs.append(amsg)
-        if not calls:
-            st["reply"] = (msg.get("content") or "").strip()
-            break
-        for tc in calls:
-            fn = tc.get("function") or {}
-            name = fn.get("name", "")
-            args = fn.get("arguments", {})
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args)
-                except ValueError:
-                    args = {}
-            try:
-                result = sq.query_score_line(str(args.get("school", "")), int(args.get("year", 2026)),
-                                             str(args.get("major", ""))) if name == "query_score_line" else "未知工具: " + name
-            except Exception as e:            # 工具出错也照样回填，由模型决定怎么跟用户说
-                result = "工具执行错误: %s: %s" % (type(e).__name__, e)
-            calls_log.append({"name": name, "args": args, "result": result})
-            msgs.append({"role": "tool", "content": result, "tool_name": name})
-    else:
-        st["reply"] = "(达到工具轮数上限，没有最终回答)"
-    st["tool_calls"] = calls_log
-    st["seconds"] = round(st["seconds"], 1)
-    return msgs[start:], st
+    """本地直连的一轮。工具循环在 score_tool.run_turn 里，这里只负责发请求和补全错误信息。"""
+    def chat(messages):
+        body = {"model": model, "messages": messages, "stream": False, "options": OPTIONS,
+                "think": False, "tools": score_tool.tools()}
+        return http_json(OLLAMA + "/api/chat", body)
+
+    msgs, st = score_tool.run_turn(chat, history, text)
+    if isinstance(st["exception"], urllib.error.HTTPError):
+        st["error"] += "：" + st["exception"].read().decode("utf-8", "replace")[:300]
+    return msgs, st
 
 
 # ---------- AstrBot ----------

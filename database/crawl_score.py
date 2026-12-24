@@ -2,8 +2,8 @@
 """kaoyan.cn 院校分数线爬虫（新约定版）。
 
 用法:
-    python crawl_score.py --years 2025 2026                 # 全部学校（所有含 data.md 的文件夹）
-    python crawl_score.py --school 上海交通大学 --folder SJTU --years 2025 2026
+    python crawl_score.py                                    # 全部学校, 默认 2026 年
+    python crawl_score.py --school 上海交通大学 --folder SJTU --years 2026
     python crawl_score.py --retry                            # 只重跑 crawl_score_failed.txt 里的学校
 
 约定:
@@ -169,7 +169,7 @@ def main():
     ap = argparse.ArgumentParser(description="kaoyan.cn 院校分数线爬虫")
     ap.add_argument("--school", help="院校全称（单校模式）")
     ap.add_argument("--folder", help="数据文件夹名(缩写), 如 SJTU（单校模式）")
-    ap.add_argument("--years", nargs="+", type=int, default=[2025, 2026])
+    ap.add_argument("--years", nargs="+", type=int, default=[2026])
     ap.add_argument("--retry", action="store_true", help="只重跑 crawl_score_failed.txt 里的学校")
     args = ap.parse_args()
 

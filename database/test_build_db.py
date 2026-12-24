@@ -13,6 +13,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_db  # noqa: E402
+import drop_year  # noqa: E402
+import schema_doc  # noqa: E402
 
 SCORE_MD = """# 测试大学 考研分数线
 
@@ -47,6 +49,11 @@ CATALOG = [
 ]
 ALIASES = [("TEST", "测大", "common", None)]
 FULL_MD = SCORE_MD + "\n" + PLAN_MD
+YEAR_2026 = """## 2026 分数线
+| 学院 | 专业 | 代码 | 学位 | 总分 | 政治 | 英语 | 业务课1 | 业务课2 | 备注 | 研究方向 | 学院ID | 行ID |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 计算机学院 | 计算机科学与技术 | 081200 | 学术学位 | 360 | 50 | 50 | 90 | 90 |  |  | 2 | b1 |
+"""
 
 
 class BuildTest(unittest.TestCase):
@@ -125,32 +132,79 @@ class BuildTest(unittest.TestCase):
                 self.assertFalse((self.root / "manual.db.tmp").exists())
 
 
-class RealDataTest(unittest.TestCase):
-    def test_real_data(self):
-        root = build_db.HERE
-        folders = [d for d in root.iterdir() if d.is_dir() and (d / "data.md").is_file()]
-        if not folders:
-            self.skipTest("database/ 下没有数据")
+class DropYearTest(unittest.TestCase):
+    def test_drops_section_raw_and_declare_year(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "manual.db"
-            build_db.build(out, root, log=lambda *_: None)
-            con = sqlite3.connect(out)
-            try:
-                one = lambda sql: con.execute(sql).fetchone()[0]
-                self.assertEqual(one("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL"), len(folders))
-                self.assertEqual(one("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL AND NOT EXISTS"
-                                     " (SELECT 1 FROM score_lines l WHERE l.school_id = schools.school_id)"), 0)
-                self.assertGreater(one("SELECT COUNT(*) FROM score_lines WHERE direction IS NOT NULL"), 0)
-                self.assertEqual(one("SELECT COUNT(*) FROM sources WHERE crawled_at IS NULL"), 0)
-                self.assertEqual(one("SELECT COUNT(*) FROM sources WHERE raw_path IS NULL"), 0)
-                self.assertEqual(one("SELECT COUNT(*) FROM score_lines WHERE upstream_row_id IS NULL"
-                                     " OR academy_id IS NULL"), 0)
-                self.assertEqual(one("SELECT COUNT(*) FROM plan_rows WHERE upstream_row_id IS NULL"
-                                     " OR academy_id IS NULL"), 0)
-                self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
-                self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            finally:
-                con.close()   # 先关连接，临时目录才能删掉库文件
+            root = Path(tmp)
+            (root / "TEST").mkdir()
+            (root / "raw" / "TEST").mkdir(parents=True)
+            (root / "TEST" / "data.md").write_text(FULL_MD + "\n" + YEAR_2026, encoding="utf-8")
+            (root / "TEST" / "declare.md").write_text(DECLARE_MD, encoding="utf-8")
+            for name in ("score_2025.json", "score_2026.json"):
+                (root / "raw" / "TEST" / name).write_text("{}", encoding="utf-8")
+            drop_year.drop(root, "score", 2025, log=lambda *_: None)
+            md = (root / "TEST" / "data.md").read_text(encoding="utf-8")
+            self.assertNotIn("## 2025 分数线", md)
+            for kept in ("## 2026 分数线", "## 2026 招生目录"):
+                self.assertIn(kept, md)
+            self.assertEqual([p.name for p in (root / "raw" / "TEST").iterdir()], ["score_2026.json"])
+            declare = (root / "TEST" / "declare.md").read_text(encoding="utf-8")
+            self.assertNotIn("2025", declare)
+            drop_year.drop(root, "score", 2025, log=lambda *_: None)      # 幂等：再跑一次不报错
+
+
+class RealDataTest(unittest.TestCase):
+    """读真实的 database/ 目录建一次库，几个用例共用。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = build_db.HERE
+        if not any(d.is_dir() and (d / "data.md").is_file() for d in cls.root.iterdir()):
+            raise unittest.SkipTest("database/ 下没有数据")
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.out = Path(cls.tmp.name) / "manual.db"
+        build_db.build(cls.out, cls.root, log=lambda *_: None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def q(self, sql, *params):
+        con = sqlite3.connect(f"file:{self.out.as_posix()}?mode=ro", uri=True)
+        try:
+            return con.execute(sql, params).fetchall()
+        finally:
+            con.close()
+
+    def one(self, sql, *params):
+        return self.q(sql, *params)[0][0]
+
+    def test_every_school_with_a_folder_has_score_lines(self):
+        folders = sum(1 for d in self.root.iterdir() if d.is_dir() and (d / "data.md").is_file())
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL"), folders)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL AND NOT EXISTS"
+                                  " (SELECT 1 FROM score_lines l WHERE l.school_id = schools.school_id)"), 0)
+
+    def test_scope_and_provenance(self):
+        # 现在只保留 2026 年分数线；以后放开新年限，改这里和 README
+        self.assertEqual(self.q("SELECT DISTINCT year FROM score_lines ORDER BY 1"), [(2026,)])
+        self.assertEqual(self.one("SELECT COUNT(*) FROM sources WHERE crawled_at IS NULL OR raw_path IS NULL"), 0)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM score_lines WHERE upstream_row_id IS NULL"
+                                  " OR academy_id IS NULL"), 0)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM plan_rows WHERE upstream_row_id IS NULL"
+                                  " OR academy_id IS NULL OR exam_type IS NULL"), 0)
+
+    def test_integrity(self):
+        self.assertEqual(self.q("PRAGMA integrity_check"), [("ok",)])
+        self.assertEqual(self.q("PRAGMA foreign_key_check"), [])
+
+    def test_readme_schema_section_is_up_to_date(self):
+        readme = (build_db.HERE.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn(schema_doc.BEGIN, readme)
+        current = readme.split(schema_doc.BEGIN, 1)[1].split(schema_doc.END, 1)[0].strip("\r\n")
+        self.assertEqual(current, schema_doc.render(self.out).strip("\r\n"),
+                         "README 的表结构说明过期了，运行 python database/schema_doc.py 重新生成")
+        self.assertEqual(schema_doc.update_readme(readme, schema_doc.render(self.out)), readme)   # 重复生成不会改坏 README
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@
 ### 1.1 功能
 
 - **升学咨询对话**：先问全基本情况再回答，结论先行，用「四把刀」框架分析考研、保研、择校、选专业等问题。高考志愿、就业、考公留学也在回答范围内。
-- **复试分数线查询**：注册了 LLM 工具 `query_score_line`，覆盖 165 所高校 2025、2026 两年的复试线。模型不靠记忆报数，查不到就明说；数据来自自建数据库、由工具精确查询，不走 RAG，原因见第 5 节。
+- **复试分数线查询**：注册了 LLM 工具 `query_score_line`，覆盖 165 所高校 2026 年的复试线。模型不靠记忆报数，查不到就明说；数据来自自建数据库、由工具精确查询，不走 RAG，原因见第 5 节。
 - **两种入口**：QQ 官方机器人和 AstrBot WebChat，背后是同一套模型、人格和工具。
 - **本地运行**：14B 模型量化后跑在一台 8 GB 显存的笔记本上，不调用云端接口。
 - **数据流水线**：从 kaoyan.cn 院校库抓取复试线和招生目录，转成 Markdown 和 SQLite。
@@ -67,7 +67,7 @@
 | 模块 | 状态 |
 |---|---|
 | 人格对话（QQ / WebChat） | 可用，在线试运行 |
-| 复试分数线查询 | 可用，165 校，2025 和 2026 年 |
+| 复试分数线查询 | 可用，165 校，2026 年 |
 | 招生目录查询 | 数据已入库（2026、2027 年），工具待开发 |
 | QLoRA 微调 | 进行中，部署链路已走通，真实适配器未训练 |
 | 效果测试 | 验收改为四份试卷，已设计未跑；12-06 有 20 题测评基线；另有 qwen3 思考模式与敏感话题的小测试 |
@@ -167,6 +167,11 @@ python plugins\astrbot-plugin-score-query\cli.py "复旦金融2026年复试线" 
 # 只测查询函数
 cd plugins\astrbot-plugin-score-query
 python -c "from query import query_score_line; print(query_score_line('复旦', 2026, '金融'))"
+
+# 单元测试：建库、删年份、README 表结构说明；工具定义与工具循环；查询逻辑
+python database\test_build_db.py
+python plugins\astrbot-plugin-score-query\test_tool.py
+python plugins\astrbot-plugin-score-query\test_query.py
 ```
 
 ## 3. 项目架构与结构
@@ -195,9 +200,12 @@ daozi/
 │   └── daozi.md                     # 人格系统提示词全文，需同步到 Modelfile 和 AstrBot 的「人格设定」
 ├── plugins/
 │   └── astrbot-plugin-score-query/  # 插件源码（唯一副本，git 跟踪）
-│       ├── main.py                  # AstrBot 工具注册
+│       ├── main.py                  # AstrBot 入口：把工具挂到 AstrBot 上
+│       ├── tool.py                  # 工具的唯一契约：定义、参数处理、本地工具循环
 │       ├── query.py                 # 纯查询逻辑（可脱离 AstrBot 单独测试）
 │       ├── cli.py                   # 终端聊天入口（模型调用查分工具，不经过 AstrBot）
+│       ├── test_tool.py             # 工具定义与工具循环的测试
+│       ├── test_query.py            # 查询逻辑的测试
 │       └── metadata.yaml
 ├── deploy/
 │   └── cmd_config.example.json      # 脱敏后的 AstrBot 配置示例
@@ -211,12 +219,14 @@ daozi/
 │   ├── schema.sql                   # 表结构，唯一一份定义
 │   ├── build_db.py                  # 按 schema.sql 把各校 data.md 建成 manual.db
 │   ├── test_build_db.py             # 建库脚本的测试
+│   ├── schema_doc.py                # 按 schema.sql 和 manual.db 生成 README 的表结构说明
+│   ├── drop_year.py                 # 删掉某一年的某一类数据
 │   ├── school_catalog.tsv           # kaoyan.cn 院校名录（1110 所，含省份、类型、985/211/双一流/自划线）
 │   ├── school_aliases.tsv           # 校名简称 → 数据文件夹
 │   ├── crawl_score.py               # 抓取院校复试分数线 → <校>/data.md，原始响应存 raw/
 │   ├── crawl_plan.py                # 抓取招生专业目录 → <校>/data.md，原始响应存 raw/
 │   ├── md2sqlite.py                 # 任意 Markdown 表格 → SQLite 的通用小工具
-│   ├── manual.db                    # 汇总库：5 张表（165 校，约 15.2 万行）
+│   ├── manual.db                    # 汇总库：5 张表（165 校，约 13.8 万行）
 │   └── <缩写>/                       # 每校一个文件夹：data.md + declare.md
 ├── report/
 │   ├── README.md                    # 三个子目录的索引
@@ -387,11 +397,162 @@ RAG 是把语义检索到的文本片段交给模型转述，用在分数线上�
 | 学校文件夹 | 165 |
 | `manual.db` 表 | 5 张：`schools`、`school_aliases`、`sources`、`score_lines`、`plan_rows`，可由 `data.md` 重建 |
 | 院校名录 `schools` | 1110 所，其中 165 所有数据 |
-| 分数线 `score_lines` | 32,538 行（2026 年 165 校、2025 年 162 校） |
+| 分数线 `score_lines` | 16,843 行（2026 年 165 校） |
 | 招生目录 `plan_rows` | 119,206 行（2026/2027） |
-| 总行数 | 约 15.2 万 |
+| 总行数 | 约 13.8 万 |
 
 保研（推免）名单不收录：各校官方公示的保研名单带有学生姓名，采集和入库涉及个人隐私。因此库里没有推免名额和推免占比，这类问题模型按人格规则引导用户查院校官网公示，不凭记忆报数。
+
+#### 表结构
+
+<!-- schema:begin -->
+由 `database/schema_doc.py` 按 `schema.sql` 和当前的 `manual.db` 生成，不要手改；表结构或数据变了就重新生成。
+
+`manual.db` 共 5 张表、137,720 行数据。主键都是自增编号，外键列与被引用表的主键同名。
+
+| 表 | 行数 | 主键 | 外键 | 是什么 |
+|---|---|---|---|---|
+| `schools` | 1,110 | `school_id` | 无 | 院校名录 |
+| `school_aliases` | 66 | `alias_id` | `school_id` → `schools.school_id` | 校名简称 |
+| `sources` | 495 | `source_id` | `school_id` → `schools.school_id` | 抓取记录 |
+| `score_lines` | 16,843 | `line_id` | `school_id` → `schools.school_id`；`source_id` → `sources.source_id` | 复试分数线 |
+| `plan_rows` | 119,206 | `plan_id` | `school_id` → `schools.school_id`；`source_id` → `sources.source_id` | 招生专业目录 |
+
+表之间的关系（一对多）：
+
+- `schools` 1─n `plan_rows`
+- `schools` 1─n `school_aliases`
+- `schools` 1─n `score_lines`
+- `schools` 1─n `sources`
+- `sources` 1─n `plan_rows`
+- `sources` 1─n `score_lines`
+
+#### `schools`
+
+院校名录：kaoyan.cn 全站的学校都在这里，本库有没有某校的数据看 abbr。共 1,110 行。
+
+主键 `school_id`。没有外键。
+
+| 列 | 类型 | 约束 | 含义 |
+|---|---|---|---|
+| `school_id` | INTEGER | 主键 | 主键，自增 |
+| `name` | TEXT | 非空，唯一 | 官方全称 |
+| `kaoyan_sid` | INTEGER | 唯一 | kaoyan.cn 院校编号 |
+| `abbr` | TEXT | 唯一 | database/<abbr>/ 数据文件夹；NULL 表示本库没有该校数据 |
+| `pinyin` | TEXT | — | 全称的全拼小写，预留给模糊匹配 |
+| `province` | TEXT | — | 省/直辖市 |
+| `school_type` | TEXT | — | 院校类型：综合类、理工类、师范类… |
+| `is_985` | INTEGER | 取 0、1 | 是否 985；NULL 表示未知 |
+| `is_211` | INTEGER | 取 0、1 | 是否 211 |
+| `is_double_first_class` | INTEGER | 取 0、1 | 是否双一流 |
+| `is_self_line` | INTEGER | 取 0、1 | 是否自主划线院校 |
+
+#### `school_aliases`
+
+校名简称：一个简称可以对应多所学校（如「交大」），查询时遇到多所会让用户明确。共 66 行。
+
+主键 `alias_id`。外键：`school_id` → `schools.school_id`。表级唯一约束：`UNIQUE (alias, school_id)`。
+
+| 列 | 类型 | 约束 | 含义 |
+|---|---|---|---|
+| `alias_id` | INTEGER | 主键 | 主键，自增 |
+| `school_id` | INTEGER | 非空，外键 | 这所简称属于哪所学校 |
+| `alias` | TEXT | 非空 | 简称，如 上交、复旦、华师 |
+| `alias_kind` | TEXT | 非空，取 abbr、common、pinyin、former | abbr 缩写 / common 口语简称 / pinyin 拼音 / former 旧校名 |
+| `pinyin` | TEXT | — | 简称的全拼小写，预留给模糊匹配 |
+| `priority` | INTEGER | — | 简称对应多所学校时的排序，小的在前 |
+
+索引：
+
+- `ix_school_aliases_alias`（普通）：(alias)
+- `ix_school_aliases_pinyin`（普通）：(pinyin)
+
+#### `sources`
+
+抓取记录：一次抓取一行，某校、某类数据、某一年，从哪儿、什么时候拿到的。共 495 行。
+
+主键 `source_id`。外键：`school_id` → `schools.school_id`。表级唯一约束：`UNIQUE (school_id, dataset, year)`。
+
+| 列 | 类型 | 约束 | 含义 |
+|---|---|---|---|
+| `source_id` | INTEGER | 主键 | 主键，自增 |
+| `school_id` | INTEGER | 非空，外键 | 哪所学校 |
+| `dataset` | TEXT | 非空，取 score、plan | score 复试分数线 / plan 招生专业目录 |
+| `year` | INTEGER | 非空 | 入学年份 |
+| `site` | TEXT | 非空 | 数据来源站点，kaoyan.cn |
+| `url` | TEXT | — | 对应的院校库页面 |
+| `crawled_at` | TEXT | — | 抓取日期，YYYY-MM-DD |
+| `raw_path` | TEXT | — | 原始接口响应的存档路径（相对 database/）；旧数据为空 |
+| `row_count` | INTEGER | — | 入库行数（去重后） |
+
+#### `score_lines`
+
+复试分数线：一行一条。共 16,843 行。
+
+主键 `line_id`。外键：`school_id` → `schools.school_id`；`source_id` → `sources.source_id`。
+
+| 列 | 类型 | 约束 | 含义 |
+|---|---|---|---|
+| `line_id` | INTEGER | 主键 | 主键，自增 |
+| `school_id` | INTEGER | 非空，外键 | 哪所学校 |
+| `year` | INTEGER | 非空 | 入学年份 |
+| `source_id` | INTEGER | 外键 | 来自哪一次抓取 |
+| `upstream_row_id` | TEXT | — | kaoyan.cn 的行 ID，防止重复导入 |
+| `code` | TEXT | 非空，格式见 schema.sql | 专业代码：2 位门类 / 4 位一级学科或专业学位类别 / 6 位专业 |
+| `major_name` | TEXT | 非空 | 专业名，照录上游写法 |
+| `granularity` | TEXT | 非空，取 discipline、category、major | 粒度，由代码位数推出：门类 / 一级学科或类别 / 专业 |
+| `academy_id` | INTEGER | — | kaoyan.cn 的学院 ID，跨年对齐学院用 |
+| `academy` | TEXT | — | 学院名；NULL 表示校级线 |
+| `degree_type` | TEXT | 非空，取 academic、professional | academic 学术学位 / professional 专业学位 |
+| `study_mode` | TEXT | 取 full_time、part_time | 预留：full_time 全日制 / part_time 非全日制 |
+| `direction` | TEXT | — | 研究方向；同一专业按方向划线时靠它区分 |
+| `full_score` | INTEGER | 取 300、500 | 满分；管理类联考为 300 |
+| `total` | INTEGER | 非空，0–500 | 总分线 |
+| `politics` | INTEGER | 非空，0–100 | 政治线，0 表示不考 |
+| `foreign_lang` | INTEGER | 非空，0–100 | 外语线，一般是英语 |
+| `subject1` | INTEGER | 非空，0–300 | 业务课一线 |
+| `subject2` | INTEGER | 非空，0–300 | 业务课二线，0 表示无 |
+| `note` | TEXT | — | 上游备注，未解析 |
+
+索引：
+
+- `ix_score_lines_school_year`（普通）：(school_id, year)
+- `ix_score_lines_code`（普通）：(code)
+- `ux_score_lines_upstream`（唯一）：(upstream_row_id)，只对 `upstream_row_id IS NOT NULL` 的行生效
+- `ux_score_lines_natural`（唯一）：(school_id, year, code, major_name, degree_type, coalesce(academy, ''), coalesce(study_mode, ''), coalesce(direction, ''), total, politics, foreign_lang, subject1, subject2, coalesce(note, ''))
+
+#### `plan_rows`
+
+招生专业目录：一行一个「学院 × 专业 × 学习方式 × 研究方向」。共 119,206 行。
+
+主键 `plan_id`。外键：`school_id` → `schools.school_id`；`source_id` → `sources.source_id`。
+
+| 列 | 类型 | 约束 | 含义 |
+|---|---|---|---|
+| `plan_id` | INTEGER | 主键 | 主键，自增 |
+| `school_id` | INTEGER | 非空，外键 | 哪所学校 |
+| `year` | INTEGER | 非空 | 入学年份 |
+| `source_id` | INTEGER | 外键 | 来自哪一次抓取 |
+| `upstream_row_id` | TEXT | — | kaoyan.cn 的行 ID，防止重复导入 |
+| `code` | TEXT | 非空，格式见 schema.sql | 专业代码，6 位 |
+| `major_name` | TEXT | 非空 | 专业名，照录上游写法 |
+| `academy` | TEXT | — | 学院名 |
+| `academy_id` | INTEGER | — | kaoyan.cn 的学院 ID，跨年对齐学院用 |
+| `degree_type` | TEXT | 非空，取 academic、professional | academic 学术学位 / professional 专业学位 |
+| `study_mode` | TEXT | 取 full_time、part_time | full_time 全日制 / part_time 非全日制 |
+| `direction` | TEXT | — | 研究方向，如「（01）人工智能」 |
+| `enroll_count` | INTEGER | ≥ 0 | 专业招生总数；同一专业多个方向重复出现，不可相加；0 表示未公布 |
+| `exam_type` | TEXT | — | 考试方式：统考、单考 |
+| `exam_subjects` | TEXT | — | 初试科目，①②③④ 分行 |
+| `remark` | TEXT | — | 上游备注，几乎都是同一句「招生人数为专业招生总数，非方向人数」 |
+
+索引：
+
+- `ix_plan_rows_school_year`（普通）：(school_id, year)
+- `ix_plan_rows_code`（普通）：(code)
+- `ux_plan_rows_upstream`（唯一）：(upstream_row_id)，只对 `upstream_row_id IS NOT NULL` 的行生效
+- `ux_plan_rows_natural`（唯一）：(school_id, year, code, major_name, degree_type, coalesce(academy, ''), coalesce(study_mode, ''), coalesce(direction, ''), coalesce(exam_type, ''), enroll_count, coalesce(exam_subjects, ''), coalesce(remark, ''))
+<!-- schema:end -->
 
 ### 5.2 更新流程
 
@@ -399,19 +560,21 @@ RAG 是把语义检索到的文本片段交给模型转述，用在分数线上�
 
 ```powershell
 cd database
-python crawl_score.py --school 上海交通大学 --folder SJTU --years 2025 2026
+python crawl_score.py --school 上海交通大学 --folder SJTU --years 2026
 python crawl_plan.py --only SJTU --years 2026 2027
 python build_db.py                  # 全量重建 manual.db
 ```
 
-两个爬虫不带 `--school` 时处理全部学校，失败的学校分别写入 `crawl_score_failed.txt`、`crawl_plan_failed.txt`，用 `--retry` 重跑。
+两个爬虫不带 `--school` 时处理全部学校，默认年份是 2026（分数线）和 2026、2027（招生目录）；失败的学校分别写入 `crawl_score_failed.txt`、`crawl_plan_failed.txt`，用 `--retry` 重跑。
 
-克隆仓库后没有 `manual.db`，先跑一次 `python build_db.py` 从 `data.md` 生成（约 93 MB，十几秒）。
+克隆仓库后没有 `manual.db`，先跑一次 `python build_db.py` 从 `data.md` 生成（约 89 MB，十几秒）。
 
 - `crawl_score.py`：抓复试线，只替换 `<校>/data.md` 里同年份的「分数线」节，其它节原样保留；接口没返回数据的年份保留原有节。原始响应存档在 `raw/<校>/score_<年份>.json`
 - `crawl_plan.py`：抓招生目录，只替换对应年份的「招生目录」节，不动分数线；接口没返回数据的年份保留原有节。原始响应存档在 `raw/<校>/plan_<年份>.json`
 - `build_db.py`：按 `schema.sql` 建 5 张表。列按表头名对号入座，学位、学习方式归一化，业务列完全相同的行只留一条；先写临时文件，校验通过后替换 `manual.db`，失败时原库不动
+- `drop_year.py`：删掉某一年的某一类数据（`data.md` 里的节和 `raw/` 下的原始响应）。2025 年分数线就是这样删掉的：`--dataset score --year 2025`
 - `schema.sql`：表结构，唯一一份定义，每一列的含义写在注释里
+- `schema_doc.py`：按 `schema.sql` 和 `manual.db` 生成上面「表结构」一节。数据和表结构变了就重新生成，`test_build_db.py` 会检查 README 和库一致
 
 ### 5.3 查询插件
 
@@ -422,8 +585,10 @@ query_score_line(school: str, year: int, major: str = "") -> str
 ```
 
 - `school`：校名，支持全称、文件夹缩写和 `school_aliases.tsv` 里的简称（复旦、上交、深大、北邮……）
-- `year`：2025 或 2026；用户没说年份时默认 2026
+- `year`：2026；用户没说年份时默认 2026
 - `major`：专业关键词；传空字符串返回该校的校级线（门类线、类别线）和具体专业线的数量
+
+这份定义只写在 `tool.py` 里：工具名、参数说明、描述（学校数和年份从数据库里读）、参数校验和本地工具循环。`main.py` 用 `@tool.defined` 把它写进 AstrBot 要解析的 docstring；`cli.py` 和测评脚本 `report/acceptance/harness.py` 直接取 JSON schema 和循环。`test_tool.py` 会检查别处没有再抄一份描述。
 
 校名按「精确 → 简称 → 唯一子串 → 错别字」的顺序解析。简称对应多所学校时（东大、华师、交大），返回候选让用户明确。
 
@@ -437,10 +602,9 @@ query_score_line(school: str, year: int, major: str = "") -> str
 
 ### 5.4 计划中的改动
 
-这一部分还要改，目前五项：
+这一部分还要改，目前四项：
 
 - **把招生目录暴露成工具。** 库里已有 `plan_rows`、约 11.9 万行，覆盖 2026、2027 年，但模型查不到招生人数、考试科目、研究方向。
-- **收敛工具定义。** 同一份工具定义在 `main.py`、`cli.py`、`report/acceptance/harness.py` 各写了一遍，计划收敛成一份。
 - **解析备注。** 「非全日制分数线为：34/51/260」「该分数线为上海医学院分数线」这类信息还在 `score_lines.note` 的自由文本里，`study_mode` 列已经留好。
 - **专业别名。** 专业名仍按 `LIKE` 匹配，「计算机」查不到挂在「电子信息」下的方向；需要一张专业代码与别名的对照表。
 - **模型层的纠错规则。** 工具已经能认错字（见 5.3，39 条回归题在 `report/acceptance/tool_fuzzy.md`），模型这一层还没有「调用工具前把校名、专业名改成正确写法，查不到先检查参数再重查」的规则；经过 AstrBot 时还会调与问题无关的查分工具。复验见验收试卷四。
@@ -626,7 +790,7 @@ AstrBot 提供方超时是 120 秒，未开流式输出，所以它是一次回�
 
 - 插件靠「向上查找 `database/manual.db`」定位数据库。把插件复制进仓库外的 AstrBot 运行目录时，要设置环境变量 `DAOZI_DB_PATH`；`train/` 的两个脚本同理，用 `--db` 指定 `data_v4.db` 的位置。
 - `astrbot\data\plugins\astrbot-plugin-score-query` 是本机建立的目录联接，不随仓库走：换机器或挪动仓库目录后要重建。删除联接用 `cmd /c rmdir`，只删联接，不动源码。面板里对这个插件点「卸载」或覆盖安装会失败，属预期行为。
-- 数据库只覆盖 165 所高校、2025/2026 两年复试线，招生目录覆盖 2026/2027，覆盖不全时以官网为准。
+- 数据库只覆盖 165 所高校、2026 年复试线，招生目录覆盖 2026/2027，覆盖不全时以官网为准。
 - 测评脚本依赖本机 Ollama 与模型标签 `daozi14`。
 - 人格有两份副本：机器人读 WebUI 里的人格，终端和测评读 Modelfile 的 `SYSTEM`，改人格要两处同步。
 - 查分工具的错别字容错很窄：只认编辑距离为 1 且候选唯一的写法，两个字的简称不做模糊，见 5.3。经过 AstrBot 时，含错字的提问还可能触发与问题无关的查分调用，这一条还没解决，复验见验收试卷四。
