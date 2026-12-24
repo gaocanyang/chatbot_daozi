@@ -199,6 +199,8 @@ astrbot-plugin-score-query ──只读──▶ database/manual.db
 daozi/
 ├── Modelfile14.txt                  # 模型定义：FROM qwen3:14b、16K 上下文、对话模板
 │                                    # 其中的 SYSTEM 只供终端和测评路径
+├── Modelfile14_only_parameters.txt  # 对比测试用：建成 test14，与 daozi14 对照
+│                                    # 底座、参数、对话模板同 Modelfile14.txt，只去掉 SYSTEM
 ├── persona/
 │   └── daozi.md                     # 人格系统提示词全文
 │                                    # 需同步到 Modelfile 和 AstrBot 的「人格设定」
@@ -280,6 +282,8 @@ daozi/
 | 小测试 | `report/fun_test/run_politics_probe.py` 的本地直连部分 | 无 system 消息 | 无 | 无 |
 | 验收测评（AstrBot 侧） | `report/acceptance/run_*.py --path astrbot`、`report/fun_test/run_politics_probe.py` 和 `report/performance/run_plugin_perf.py` 的 AstrBot 部分，走面板接口 | WebUI「人格设定」 | 有 | 有 |
 | 裸模型 | `ollama run daozi14` | `Modelfile14.txt` 的 `SYSTEM` | 无，不执行工具 | 无 |
+
+对比测试用的 `test14` 没有另开的路径：本地直连时加 `--model test14`（终端和验收测评都支持），没有 system 消息；经 AstrBot 时无论用哪个模型，都会注入「人格设定」。
 
 ## 4. 部署策略及系统提示词
 
