@@ -4,6 +4,8 @@
 把 manual.db 里的复试分数线暴露为一个 LLM 工具。工具定义和参数处理在 tool.py，查询逻辑在 query.py，
 这个文件只负责把工具挂到 AstrBot 上。
 """
+import asyncio
+
 from astrbot.api import logger, llm_tool
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.star import Context, Star, register
@@ -22,4 +24,5 @@ class ScoreQueryPlugin(Star):
     async def query_score_line(self, event: AstrMessageEvent, school: str = "", year: int = 0,
                                major: str = "", **_):
         logger.info(f"[score_query] school={school!r} year={year!r} major={major!r}")
-        return tool.call({"school": school, "year": year, "major": major})
+        # 查库是同步的磁盘读写，放到工作线程里做，不占着 AstrBot 的事件循环
+        return await asyncio.to_thread(tool.call, {"school": school, "year": year, "major": major})

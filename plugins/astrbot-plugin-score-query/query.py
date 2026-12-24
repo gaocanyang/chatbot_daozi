@@ -6,7 +6,7 @@
 import os
 import sqlite3
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 ENV_DB_PATH = "DAOZI_DB_PATH"   # manual.db 不在仓库里时，用这个环境变量指定它的完整路径
@@ -14,6 +14,7 @@ LINE_LIMIT = 20                 # 明细最多列这么多行；超过就按学�
 BASIC_LIMIT = 30                # 不指定专业时，校级线（门类线 + 类别线）最多列这么多行
 CANDIDATE_LIMIT = 8             # 候选学校最多列这么多
 UNCOVERED = "（本库未收录）"
+OVERSEAS = "（境外院校，不参加内地统考）"
 DEGREE = {"academic": "学术学位", "professional": "专业学位"}
 MODE = {"full_time": "全日制", "part_time": "非全日制"}
 LEVEL = {"discipline": "门类线", "category": "类别线"}
@@ -65,6 +66,9 @@ class School:
     name: str
     abbr: str | None      # None：名录里有这所学校，但本库没有它的数据
     how: str              # exact / alias / substring / fuzzy
+    overseas: bool = False    # 境外院校：不参加内地考研统考
+    region: str = ""          # 境外院校所在的国家或地区
+    also: tuple = ()          # 模糊匹配时同样只差一个字的境外院校，提示给模型
 
 
 def _norm(s):
@@ -92,63 +96,79 @@ def _lev1(a, b):
     return True
 
 
-def resolve_school(con, text):
-    """把用户给的校名解析成学校，返回 (School 或 None, 候选校名列表)。
+def _candidates(hits):
+    """候选列表：能查的在前，没数据的标出来，境外院校单独标出来。"""
+    plain = sorted(s.name for s in hits if s.abbr is not None)
+    lost = sorted(s.name + UNCOVERED for s in hits if s.abbr is None and not s.overseas)
+    abroad = sorted(s.name + OVERSEAS for s in hits if s.overseas)
+    return (plain + lost + abroad)[:CANDIDATE_LIMIT]
 
-    顺序：全称或文件夹缩写精确 → 简称精确 → 名录里有但本库没数据 → 唯一子串 → 改一个字的模糊匹配。
-    模糊匹配只在候选唯一时采纳；只要另有一所名录里有的学校也只差一个字，就退回让用户明确。
+
+def resolve_school(con, text):
+    """把用户给的校名解析成学校，返回 (School 或 None, 候选列表)。
+
+    顺序：全称或文件夹缩写精确 → 简称精确（含英文名） → 名录里有但本库没数据 → 唯一子串 → 错别字。
+    错别字只在改一个字、且本库能查的学校唯一时采纳；同时只差一个字的境外院校不拦它，而是随结果提示。
+    有取舍：名录里没有的境外院校，如果恰好和某所内地院校只差一个字，会被当成那所内地院校，见 README 5.3。
     """
     q = (text or "").strip()
     if not q:
         return None, []
-    schools = con.execute("SELECT school_id, name, abbr FROM schools ORDER BY school_id").fetchall()
-    by_id = {i: (n, a) for i, n, a in schools}
-    covered = [(i, n, a) for i, n, a in schools if a is not None]
+    schools = con.execute("SELECT school_id, name, abbr, is_overseas, province FROM schools"
+                          " ORDER BY school_id").fetchall()
+    by_id = {i: (n, a, bool(o), p or "") for i, n, a, o, p in schools}
+
+    def mk(i):
+        n, a, o, p = by_id[i]
+        return School(i, n, a, "exact", overseas=o, region=p)
+
+    covered = [(i, n, a) for i, n, a, o, p in schools if a is not None]
     key = _norm(q)
 
     for i, n, a in covered:
         if _norm(n) == key or _norm(a) == key:
-            return School(i, n, a, "exact"), []
+            return mk(i), []
 
     aliases = con.execute("SELECT alias, school_id FROM school_aliases "
                           "ORDER BY priority, alias_id").fetchall()
-    exact = [(i, *by_id[i]) for alias, i in aliases
-             if _norm(alias) == key and by_id[i][1] is not None]
+    exact = sorted({i for alias, i in aliases if _norm(alias) == key})
     if len(exact) == 1:
-        return School(*exact[0], "alias"), []
+        return replace(mk(exact[0]), how="alias"), []
     if len(exact) > 1:
-        return None, sorted(n for _, n, _ in exact)
+        return None, _candidates([mk(i) for i in exact])
 
-    for i, n, a in schools:
+    for i, (n, a, o, p) in by_id.items():
         if a is None and _norm(n) == key:
-            return School(i, n, None, "exact"), []
+            return mk(i), []
 
     hits = [(i, n, a) for i, n, a in covered if q in n]
     if len(hits) == 1:
-        return School(*hits[0], "substring"), []
+        return replace(mk(hits[0][0]), how="substring"), []
     q2 = q.replace("大学", "").replace("学院", "")
     if q2 and q2 != q:
         hits2 = [(i, n, a) for i, n, a in covered
                  if q2 in n.replace("大学", "").replace("学院", "")]
         if len(hits2) == 1:
-            return School(*hits2[0], "substring"), []
+            return replace(mk(hits2[0][0]), how="substring"), []
         hits += hits2
     if hits:
         return None, sorted({n for _, n, _ in hits})[:CANDIDATE_LIMIT]
 
     if len(q) < 3:
         return None, []
-    near = {i: (n, a) for i, n, a in schools if len(n) >= 3 and _lev1(q, n)}
+    folded = q.casefold()
+    near = {i for i, n, a, o, p in schools if len(n) >= 3 and _lev1(folded, n.casefold())}
     for alias, i in aliases:
-        if len(alias) >= 3 and _lev1(q, alias) and by_id[i][1] is not None:
-            near.setdefault(i, by_id[i])
-    if len(near) == 1:
-        i, (n, a) = next(iter(near.items()))
-        return (School(i, n, a, "fuzzy"), []) if a is not None else (None, [n + UNCOVERED])
-    if near:
-        cands = sorted(n for n, a in near.values() if a is not None)
-        cands += sorted(n + UNCOVERED for n, a in near.values() if a is None)
-        return None, cands[:CANDIDATE_LIMIT]
+        if len(alias) >= 3 and _lev1(folded, alias.casefold()):
+            near.add(i)
+    found = [mk(i) for i in near]
+    usable = [s for s in found if s.abbr is not None]
+    missing = [s for s in found if s.abbr is None and not s.overseas]
+    abroad = [s for s in found if s.overseas]
+    if len(usable) == 1 and not missing:
+        return replace(usable[0], how="fuzzy", also=tuple(sorted(s.name for s in abroad))), []
+    if found:
+        return None, _candidates(found)
     return None, []
 
 
@@ -286,21 +306,38 @@ def _no_record(con, found, year, major, crawled, hints, note):
     return "\n".join(parts)
 
 
+def _resolve_message(school, cands, total_schools):
+    """校名解析不出一所能查的学校时，返回给模型的那段话。"""
+    if cands and all(c.endswith(OVERSEAS) for c in cands):
+        names = "、".join(c[:-len(OVERSEAS)] for c in cands)
+        return (f"「{school}」最接近的是{names}，这是境外院校，不参加内地考研统考，没有考研复试分数线。"
+                "申请方式、语言要求和学费以学校官网为准。")
+    if cands and all(c.endswith((UNCOVERED, OVERSEAS)) for c in cands):
+        return (f"「{school}」可能是：{'、'.join(cands)}。标「本库未收录」的，本库目前覆盖 {total_schools} 所高校，"
+                "不含它们；标「境外院校」的，不参加内地考研统考。")
+    if cands:
+        return f"「{school}」匹配到多所学校，请让用户明确或换更完整的校名。候选：{'、'.join(cands)}"
+    return (f"数据未收录「{school}」。目前收录 985/211/双一流及部分强双非共 {total_schools} 所，"
+            "可换完整校名再试。")
+
+
 def _query(con, school, year, major="", academy=""):
     found, cands = resolve_school(con, school)
     total_schools = con.execute("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL").fetchone()[0]
     if found is None:
-        if cands and all(c.endswith(UNCOVERED) for c in cands):
-            return (f"数据未收录「{school}」。名录里最接近的是{'、'.join(cands)}；"
-                    f"本库目前覆盖 {total_schools} 所高校，可换完整校名再试，或建议用户查院校官网。")
-        if cands:
-            return f"「{school}」匹配到多所学校，请让用户明确或换更完整的校名。候选：{'、'.join(cands)}"
-        return (f"数据未收录「{school}」。目前收录 985/211/双一流及部分强双非共 {total_schools} 所，"
-                "可换完整校名再试。")
+        return _resolve_message(school, cands, total_schools)
     if found.abbr is None:
+        if found.overseas:
+            where = f"{found.region}的院校" if found.region else "境外院校"
+            return (f"{found.name}是{where}，不参加内地考研统考，没有考研复试分数线。"
+                    "申请方式、语言要求和学费以学校官网为准。")
         return (f"数据未收录「{found.name}」。本库目前覆盖 {total_schools} 所高校，不含这一所，"
                 "建议查院校官网。")
-    note = f"（校名「{school}」按「{found.name}」理解）" if found.how == "fuzzy" else ""
+    note = ""
+    if found.how == "fuzzy":
+        note = f"（校名「{school}」按「{found.name}」理解）"
+        if found.also:
+            note += f"（如果你问的是「{'」「'.join(found.also)}」，那是境外院校，不参加内地统考）"
 
     try:
         year = int(year)

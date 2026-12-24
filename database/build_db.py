@@ -10,6 +10,7 @@
     schema.sql           表结构，唯一一份定义
     school_catalog.tsv   院校名录：编号、校名、省份、类型、985/211/双一流/自划线；不存在时联网抓一次并保存
     school_aliases.tsv   校名简称 -> 数据文件夹缩写
+    school_overseas.tsv  境外院校名录（QS 2027），这些学校回答「不参加内地统考」而不是「未收录」
     <缩写>/data.md       各校数据，按「## <年份> 分数线」「## <年份> 招生目录」分节的管道表格
     <缩写>/declare.md    来源声明：院校编号、页面地址、爬取日期
 
@@ -35,6 +36,7 @@ HERE = Path(__file__).parent
 SCHEMA = HERE / "schema.sql"
 CATALOG = HERE / "school_catalog.tsv"
 ALIASES = HERE / "school_aliases.tsv"
+OVERSEAS = HERE / "school_overseas.tsv"
 CATALOG_URL = "https://static.kaoyan.cn/json/school/list.json"
 CATALOG_HEADER = ("kaoyan_sid", "name", "province", "school_type",
                   "is_985", "is_211", "is_double_first_class", "is_self_line")
@@ -163,6 +165,17 @@ def load_aliases():
             raise ValueError(f"{ALIASES.name}: 无法识别的简称类型 {rec['kind']!r}（{rec['alias']}）")
         priority = int(rec["priority"]) if rec["priority"].strip() else None
         rows.append((rec["abbr"].strip(), rec["alias"].strip(), rec["kind"], priority))
+    return rows
+
+
+def load_overseas():
+    """[(校名, [简称], 英文名, 国家或地区, QS 名次)]。"""
+    with OVERSEAS.open(encoding="utf-8", newline="") as f:
+        lines = [line for line in f if not line.startswith("#")]
+    rows = []
+    for rec in csv.DictReader(lines, delimiter="\t", fieldnames=("name", "aliases", "name_en", "region", "qs_rank")):
+        rows.append((rec["name"].strip(), [a.strip() for a in rec["aliases"].split("/") if a.strip()],
+                     rec["name_en"].strip(), rec["region"].strip(), int(rec["qs_rank"]) if rec["qs_rank"].strip() else None))
     return rows
 
 
@@ -297,6 +310,7 @@ def build(out, root=HERE, refresh_catalog=False, log=print):
     out, root = Path(out), Path(root)
     catalog = load_catalog(refresh_catalog)
     aliases = load_aliases()
+    overseas = load_overseas()
     folders = sorted(d for d in root.iterdir() if d.is_dir() and (d / "data.md").is_file())
     if not folders:
         raise FileNotFoundError(f"{root} 下没有 <缩写>/data.md")
@@ -304,7 +318,7 @@ def build(out, root=HERE, refresh_catalog=False, log=print):
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
     tmp.unlink(missing_ok=True)
-    stats = {"schools": len(catalog), "covered": 0, "aliases": 0, "sources": 0,
+    stats = {"schools": 0, "covered": 0, "aliases": 0, "overseas": 0, "sources": 0,
              "score": 0, "score_dups": 0, "plan": 0, "plan_dups": 0}
     expect = {}
     con = sqlite3.connect(tmp)
@@ -312,21 +326,43 @@ def build(out, root=HERE, refresh_catalog=False, log=print):
         con.execute("PRAGMA foreign_keys = ON")
         con.executescript(SCHEMA.read_text(encoding="utf-8"))
         with con:
+            for row in catalog:
+                row.setdefault("is_overseas", 0)        # kaoyan.cn 名录里的学校先按内地处理，港澳院校下一步改回来
+                row.setdefault("qs_rank", None)
             con.executemany(
                 "INSERT INTO schools (name, kaoyan_sid, province, school_type, is_985, is_211,"
-                " is_double_first_class, is_self_line) VALUES (:name, :kaoyan_sid, :province,"
-                " :school_type, :is_985, :is_211, :is_double_first_class, :is_self_line)", catalog)
+                " is_double_first_class, is_self_line, is_overseas, qs_rank) VALUES (:name, :kaoyan_sid,"
+                " :province, :school_type, :is_985, :is_211, :is_double_first_class, :is_self_line,"
+                " :is_overseas, :qs_rank)", catalog)
             id_by_sid = dict(con.execute("SELECT kaoyan_sid, school_id FROM schools"))
             id_by_name = dict(con.execute("SELECT name, school_id FROM schools"))
             ids = {}
             for folder in folders:
                 ids[folder.name] = _load_school(con, folder, id_by_sid, id_by_name, log, stats, expect)
+            for name, short_names, name_en, region, rank in overseas:
+                hit = con.execute("SELECT school_id, abbr FROM schools WHERE name=?", (name,)).fetchone()
+                if hit and hit[1] is not None:
+                    log(f"  [!] {OVERSEAS.name}: 「{name}」和有数据的院校重名，没有并入")
+                    continue
+                if hit:      # 名录里已经有这所学校（如港澳高校），只补上境外标记
+                    school_id = hit[0]
+                    con.execute("UPDATE schools SET is_overseas=1, qs_rank=?, province=coalesce(province, ?)"
+                                " WHERE school_id=?", (rank, region, school_id))
+                else:
+                    school_id = con.execute("INSERT INTO schools (name, province, is_overseas, qs_rank)"
+                                            " VALUES (?, ?, 1, ?)", (name, region, rank)).lastrowid
+                for alias, kind in [(name_en, "english")] + [(a, "common") for a in short_names]:
+                    if alias and alias != name:
+                        con.execute("INSERT OR IGNORE INTO school_aliases (school_id, alias, alias_kind)"
+                                    " VALUES (?, ?, ?)", (school_id, alias, kind))
+                stats["overseas"] += 1
             for abbr, alias, kind, priority in aliases:
                 if abbr not in ids:
                     raise ValueError(f"{ALIASES.name}: 简称「{alias}」指向的文件夹「{abbr}」没有数据")
                 con.execute("INSERT INTO school_aliases (school_id, alias, alias_kind, priority)"
                             " VALUES (?, ?, ?, ?)", (ids[abbr], alias, kind, priority))
-            stats["aliases"] = len(aliases)
+            stats["aliases"] = con.execute("SELECT COUNT(*) FROM school_aliases").fetchone()[0]
+            stats["schools"] = con.execute("SELECT COUNT(*) FROM schools").fetchone()[0]
             stats["sources"] = con.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
         _validate(con, expect)
         con.close()
@@ -338,7 +374,8 @@ def build(out, root=HERE, refresh_catalog=False, log=print):
         con.close()
         tmp.unlink(missing_ok=True)
         raise
-    log(f"[done] {out.name}: 院校 {stats['schools']}（有数据 {stats['covered']}），简称 {stats['aliases']}，"
+    log(f"[done] {out.name}: 院校 {stats['schools']}（有数据 {stats['covered']}，境外 {stats['overseas']}），"
+        f"简称 {stats['aliases']}，"
         f"分数线 {stats['score']} 行（重复跳过 {stats['score_dups']}），"
         f"招生目录 {stats['plan']} 行（重复跳过 {stats['plan_dups']}），来源 {stats['sources']}")
     return stats

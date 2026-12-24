@@ -114,7 +114,7 @@ class SingleSourceTest(unittest.TestCase):
     def test_main_py_carries_no_handwritten_definition(self):
         src = (HERE / "main.py").read_text(encoding="utf-8")
         self.assertNotIn("Args:", src)
-        self.assertIn("tool.call(", src)
+        self.assertIn("asyncio.to_thread(tool.call", src)      # 查库不占事件循环
         self.assertLess(src.index("@llm_tool("), src.index("@tool.defined"))   # defined 先执行，llm_tool 才读得到
 
 

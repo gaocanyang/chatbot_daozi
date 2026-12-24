@@ -10,18 +10,20 @@
 -- 唯一索引里写 coalesce()，是因为 SQLite 把两个 NULL 当作互不相等；不这样写，学院为空（校级）的重复行拦不住。
 
 CREATE TABLE schools (
-    -- 院校名录：kaoyan.cn 全站的学校都在这里，本库有没有某校的数据看 abbr
+    -- 院校名录：kaoyan.cn 全站的学校，加上 school_overseas.tsv 里的境外院校；本库有没有某校的数据看 abbr
     school_id             INTEGER PRIMARY KEY,                            -- 主键，自增
     name                  TEXT    NOT NULL UNIQUE,                        -- 官方全称
     kaoyan_sid            INTEGER UNIQUE,                                 -- kaoyan.cn 院校编号
     abbr                  TEXT    UNIQUE,                                 -- database/<abbr>/ 数据文件夹；NULL 表示本库没有该校数据
     pinyin                TEXT,                                           -- 全称的全拼小写，预留给模糊匹配
-    province              TEXT,                                           -- 省/直辖市
+    province              TEXT,                                           -- 省/直辖市；境外院校为国家或地区
     school_type           TEXT,                                           -- 院校类型：综合类、理工类、师范类…
     is_985                INTEGER CHECK (is_985 IN (0, 1)),               -- 是否 985；NULL 表示未知
     is_211                INTEGER CHECK (is_211 IN (0, 1)),               -- 是否 211
     is_double_first_class INTEGER CHECK (is_double_first_class IN (0, 1)),   -- 是否双一流
-    is_self_line          INTEGER CHECK (is_self_line IN (0, 1))          -- 是否自主划线院校
+    is_self_line          INTEGER CHECK (is_self_line IN (0, 1)),         -- 是否自主划线院校
+    is_overseas           INTEGER CHECK (is_overseas IN (0, 1)),         -- 是否境外院校；这类学校不参加内地考研统考
+    qs_rank               INTEGER                                         -- QS 2027 世界排名，只用于排序和筛选
 );
 
 CREATE TABLE school_aliases (
@@ -29,7 +31,7 @@ CREATE TABLE school_aliases (
     alias_id    INTEGER PRIMARY KEY,                                      -- 主键，自增
     school_id   INTEGER NOT NULL REFERENCES schools(school_id),           -- 这所简称属于哪所学校
     alias       TEXT    NOT NULL,                                         -- 简称，如 上交、复旦、华师
-    alias_kind  TEXT    NOT NULL CHECK (alias_kind IN ('abbr', 'common', 'pinyin', 'former')),   -- abbr 缩写 / common 口语简称 / pinyin 拼音 / former 旧校名
+    alias_kind  TEXT    NOT NULL CHECK (alias_kind IN ('abbr', 'common', 'pinyin', 'former', 'english')),   -- abbr 缩写 / common 口语简称 / pinyin 拼音 / former 旧校名 / english 英文名
     pinyin      TEXT,                                                     -- 简称的全拼小写，预留给模糊匹配
     priority    INTEGER,                                                  -- 简称对应多所学校时的排序，小的在前
     UNIQUE (alias, school_id)                                             -- 同一所学校的同一个简称只记一次

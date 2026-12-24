@@ -48,6 +48,8 @@ CATALOG = [
      "is_985": 0, "is_211": 0, "is_double_first_class": 0, "is_self_line": 0},
 ]
 ALIASES = [("TEST", "测大", "common", None)]
+OVERSEAS = [("哈佛大学", ["哈佛"], "Harvard University", "美国", 5),      # 名录里没有的新学校
+            ("别处大学", [], "Elsewhere University", "月亮", 9)]        # 名录里已有，只补境外标记
 FULL_MD = SCORE_MD + "\n" + PLAN_MD
 YEAR_2026 = """## 2026 分数线
 | 学院 | 专业 | 代码 | 学位 | 总分 | 政治 | 英语 | 业务课1 | 业务课2 | 备注 | 研究方向 | 学院ID | 行ID |
@@ -67,7 +69,8 @@ class BuildTest(unittest.TestCase):
         patcher = mock.patch.multiple(
             build_db,
             load_catalog=mock.Mock(return_value=CATALOG),
-            load_aliases=mock.Mock(return_value=ALIASES))
+            load_aliases=mock.Mock(return_value=ALIASES),
+            load_overseas=mock.Mock(return_value=OVERSEAS))
         patcher.start()
         self.addCleanup(patcher.stop)
         self.stats = build_db.build(self.out, self.root, log=lambda *_: None)
@@ -112,8 +115,19 @@ class BuildTest(unittest.TestCase):
     def test_schools_and_aliases(self):
         self.assertEqual(self.q("SELECT name, abbr, province, is_985, is_self_line FROM schools"
                                 " WHERE abbr='TEST'"), [("测试大学", "TEST", "测试省", 1, None)])
-        self.assertEqual(self.q("SELECT name, abbr FROM schools WHERE abbr IS NULL"), [("别处大学", None)])
-        self.assertEqual(self.q("SELECT alias, alias_kind FROM school_aliases"), [("测大", "common")])
+        self.assertEqual(self.q("SELECT name, abbr FROM schools WHERE abbr IS NULL ORDER BY name"),
+                         [("别处大学", None), ("哈佛大学", None)])   # ORDER BY name 按码位排
+        self.assertEqual(self.q("SELECT alias, alias_kind FROM school_aliases WHERE alias = '测大'"),
+                         [("测大", "common")])
+
+    def test_overseas_schools_are_merged(self):
+        rows = {r[0]: r[1:] for r in self.q("SELECT name, is_overseas, qs_rank, province, abbr FROM schools"
+                                            " WHERE is_overseas = 1")}
+        self.assertEqual(rows, {"哈佛大学": (1, 5, "美国", None), "别处大学": (1, 9, "别处省", None)})
+        self.assertEqual(self.q("SELECT alias, alias_kind FROM school_aliases ORDER BY alias"),
+                         [("Elsewhere University", "english"), ("Harvard University", "english"),
+                          ("哈佛", "common"), ("测大", "common")])
+        self.assertEqual(self.stats["overseas"], 2)
 
     def test_bad_input_leaves_old_db_untouched(self):
         before = self.out.read_bytes()
@@ -193,6 +207,13 @@ class RealDataTest(unittest.TestCase):
                                   " OR academy_id IS NULL"), 0)
         self.assertEqual(self.one("SELECT COUNT(*) FROM plan_rows WHERE upstream_row_id IS NULL"
                                   " OR academy_id IS NULL OR exam_type IS NULL"), 0)
+
+    def test_overseas_list(self):
+        abroad, usable = self.q("SELECT COUNT(*), SUM(abbr IS NOT NULL) FROM schools WHERE is_overseas = 1")[0]
+        self.assertGreater(abroad, 400)                 # QS 前 500 的非内地院校，加港澳台
+        self.assertEqual(usable, 0)                     # 没有任何一所和有数据的内地院校重名
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE name IN ('牛津大学', '东京大学',"
+                                  " '哈佛大学', '香港大学') AND is_overseas = 1"), 4)
 
     def test_integrity(self):
         self.assertEqual(self.q("PRAGMA integrity_check"), [("ok",)])

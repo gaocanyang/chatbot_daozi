@@ -9,7 +9,8 @@ main.py（AstrBot 插件）、cli.py（终端）、report/acceptance/harness.py�
     tools()                给 Ollama / OpenAI 兼容接口用的 JSON schema
     docstring()            给 AstrBot 的 @llm_tool 解析的 docstring
     defined                装饰器：把 docstring() 写到函数上，配合 @llm_tool 使用
-    call(args)             校验参数并执行 query.query_score_line；输入有问题时返回文字，不抛异常
+    call(args)             校验参数并执行 query.query_score_line；输入有问题时返回文字，不抛异常。
+                          只做同步的磁盘读写，可以在线程里调用（main.py 就是这样做的）
     run_turn(chat, ...)    本地工具循环：发请求 → 执行 tool_calls → 回填 → 直到给出最终回答
 """
 import json
@@ -53,7 +54,8 @@ def _facts():
 def description():
     facts = _facts()
     scope = f"{facts[0]} 所高校 {'、'.join(map(str, facts[1]))} 年" if facts else "本库收录的高校"
-    return f"{BRIEF}，覆盖 {scope}；校名、专业名带错别字时会按最接近的写法查询并注明。"
+    return (f"{BRIEF}，覆盖 {scope}；校名、专业名带错别字时会按最接近的写法查询并注明；"
+            "境外院校会说明它不参加内地统考。")
 
 
 def params():

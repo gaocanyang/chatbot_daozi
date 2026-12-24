@@ -1,0 +1,496 @@
+# 境外院校名录：QS 2027 世界大学排名前 500 名里的全部非内地院校，加上港澳台全部入榜院校。
+# 来源：名次、英文名、国家取自 QS 官网；中文名以迁木网的榜单为主、新东方的榜单为辅，两种写法都常见的收作简称；对不上的由人工补。
+# 用途：查分工具遇到这些学校时回答“境外院校不参加内地考研统考”，而不是“未收录”。由 build_db.py 并入 schools 表，is_overseas = 1。
+# 列：name	aliases	name_en	region	qs_rank；多个简称用 / 分隔
+麻省理工学院	MIT	Massachusetts Institute of Technology	美国	1
+帝国理工学院	伦敦帝国学院/帝国理工	Imperial College London	英国	2
+斯坦福大学	斯坦福	Stanford University	美国	3
+牛津大学	牛津	University of Oxford	英国	4
+哈佛大学	哈佛	Harvard University	美国	5
+剑桥大学	剑桥	University of Cambridge	英国	6
+苏黎世联邦理工学院	苏黎世联邦理工	ETH Zurich	瑞士	7
+新加坡国立大学	NUS/新国立	National University of Singapore	新加坡	8
+伦敦大学学院		UCL	英国	9
+加州理工学院	加州理工	California Institute of Technology	美国	10
+香港大学	港大	The University of Hong Kong	香港	11
+南洋理工大学	NTU/南洋理工	Nanyang Technological University, Singapore	新加坡	12
+芝加哥大学	芝大/芝加哥	University of Chicago	美国	13
+宾夕法尼亚大学	宾大	University of Pennsylvania	美国	15
+康奈尔大学	康奈尔	Cornell University	美国	16
+加州大学伯克利分校	伯克利	University of California, Berkeley	美国	17
+墨尔本大学		The University of Melbourne	澳大利亚	19
+新南威尔士大学		The University of New South Wales	澳大利亚	20
+耶鲁大学	耶鲁	Yale University	美国	21
+洛桑联邦理工学院	EPFL	EPFL – École polytechnique fédérale de Lausanne	瑞士	22
+慕尼黑工业大学	慕尼黑技术大学/TUM/慕尼黑工大	Technical University of Munich	德国	22
+约翰霍普金斯大学	JHU	Johns Hopkins University	美国	24
+普林斯顿大学	普林斯顿	Princeton University	美国	25
+悉尼大学		The University of Sydney	澳大利亚	25
+麦吉尔大学		McGill University	加拿大	27
+巴黎文理研究大学	巴黎科学艺术人文大学/巴黎文理学院	Université PSL	法国	28
+多伦多大学		University of Toronto	加拿大	29
+伦敦大学国王学院	伦敦国王学院/KCL/国王学院	King's College London	英国	31
+澳洲国立大学	澳大利亚国立大学/澳国立	Australian National University	澳大利亚	32
+香港中文大学	港中文/港中大	The Chinese University of Hong Kong	香港	32
+爱丁堡大学		The University of Edinburgh	英国	34
+曼彻斯特大学		The University of Manchester	英国	35
+东京大学	东大	The University of Tokyo	日本	36
+莫纳什大学	蒙纳士大学	Monash University	澳大利亚	36
+哥伦比亚大学	哥伦比亚	Columbia University	美国	38
+首尔国立大学	首尔大学/首尔大	Seoul National University	韩国	38
+英属哥伦比亚大学	不列颠哥伦比亚大学/UBC	University of British Columbia	加拿大	40
+巴黎理工学院		Institut Polytechnique de Paris	法国	41
+昆士兰大学		The University of Queensland	澳大利亚	42
+西北大学（美国）	美国西北大学	Northwestern University	美国	42
+香港科技大学	港科大	The Hong Kong University of Science and Technology	香港	44
+密歇根大学安娜堡分校	密歇根大学	University of Michigan-Ann Arbor	美国	45
+加州大学洛杉矶分校		University of California, Los Angeles	美国	46
+代尔夫特理工大学		Delft University of Technology	荷兰	47
+延世大学	延世大	Yonsei University	韩国	50
+布里斯托大学		University of Bristol	英国	51
+卡耐基梅隆大学	卡内基梅隆大学/CMU	Carnegie Mellon University	美国	52
+阿姆斯特丹大学		University of Amsterdam	荷兰	53
+香港理工大学	港理工	The Hong Kong Polytechnic University	香港	54
+纽约大学	NYU	New York University	美国	55
+伦敦政治经济学院	LSE/伦敦政经	The London School of Economics and Political Science	英国	56
+京都大学	京大	Kyoto University	日本	57
+马来亚大学		Universiti Malaya	马来西亚	58
+慕尼黑大学	LMU	Ludwig-Maximilians-Universität München	德国	58
+鲁汶大学（荷语）	天主教鲁汶大学(荷兰语区)/鲁汶大学	KU Leuven	比利时	60
+高丽大学	韩国大学	Korea University	韩国	61
+杜克大学	杜克	Duke University	美国	62
+国立台湾大学	台大	National Taiwan University	台湾	63
+香港城市大学	港城大	City University of Hong Kong	香港	63
+奥克兰大学		The University of Auckland	新西兰	65
+加州大学圣地亚哥分校		University of California, San Diego	美国	66
+法赫德国王矿业与石油大学		KFUPM	沙特	67
+德克萨斯大学奥斯汀分校		University of Texas at Austin	美国	68
+布朗大学		Brown University	美国	69
+巴黎萨克雷大学		Université Paris-Saclay	法国	70
+伊利诺伊大学厄本那-香槟分校	UIUC	University of Illinois Urbana-Champaign	美国	70
+隆德大学		Lund University	瑞典	72
+索邦大学		Sorbonne University	法国	72
+华威大学		The University of Warwick	英国	74
+都柏林三一学院		Trinity College Dublin, The University of Dublin	爱尔兰	75
+伯明翰大学		University of Birmingham	英国	76
+西澳大学		The University of Western Australia	澳大利亚	77
+瑞典皇家理工学院		KTH Royal Institute of Technology	瑞典	78
+格拉斯哥大学		University of Glasgow	英国	79
+海德堡大学		Universität Heidelberg	德国	80
+华盛顿大学		University of Washington	美国	81
+阿德雷德大学	阿德莱德大学	Adelaide University	澳大利亚	82
+宾州州立大学公园分校		Pennsylvania State University	美国	82
+布宜诺斯艾利斯大学		Universidad de Buenos Aires	阿根廷	84
+东京工业大学	东工大	Tokyo Institute of Technology	日本	85
+利兹大学		University of Leeds	英国	86
+南安普敦大学	南安普顿大学	University of Southampton	英国	87
+柏林自由大学		Freie Universitaet Berlin	德国	88
+波士顿大学		Boston University	美国	88
+普渡大学西拉法叶分校		Purdue University	美国	88
+大阪大学	阪大	Osaka University		91
+谢菲尔德大学		The University of Sheffield	英国	92
+乌普萨拉大学		Uppsala University	瑞典	93
+阿尔伯塔大学		University of Alberta	加拿大	94
+杜伦大学	达勒姆大学	Durham University	英国	94
+悉尼科技大学		University of Technology Sydney	澳大利亚	96
+诺丁汉大学		University of Nottingham	英国	97
+卡尔斯鲁厄理工学院		KIT, Karlsruhe Institute of Technology	德国	98
+米兰理工大学		Politecnico di Milano	意大利	98
+苏黎世大学		University of Zurich	瑞士	100
+哥本哈根大学		University of Copenhagen	丹麦	101
+浦项科技大学		Pohang University of Science And Technology	韩国	102
+乌得勒支大学	乌特勒支大学	Utrecht University	荷兰	103
+莫斯科国立大学	罗蒙诺索夫莫斯科国立大学/莫斯科大学	Lomonosov Moscow State University	俄罗斯	105
+亚琛工业大学		RWTH Aachen University	德国	105
+丹麦理工大学	丹麦技术大学	Technical University of Denmark	丹麦	107
+圣保罗大学		Universidade de São Paulo	巴西	108
+东北大学（日本）	东北大学/日本东北大学	Tohoku University	日本	109
+伦敦大学玛丽女王学院	伦敦大学玛丽皇后学院	Queen Mary University of London	英国	110
+威斯康辛大学麦迪逊分校	威斯康星大学	University of Wisconsin-Madison	美国	110
+卡塔尔大学		Qatar University	卡塔尔	112
+圣安德鲁斯大学		University of St Andrews	英国	113
+阿尔托大学		Aalto University	芬兰	114
+加州大学戴维斯分校		University of California, Davis	美国	114
+赫尔辛基大学		University of Helsinki	芬兰	116
+智利天主大学		Pontificia Universidad Católica de Chile	智利	116
+都柏林大学学院	都柏林大学	University College Dublin	爱尔兰	118
+奥斯陆大学		University of Oslo	挪威	119
+滑铁卢大学		University of Waterloo	加拿大	119
+莱顿大学		Leiden University	荷兰	119
+莱斯大学		Rice University	美国	119
+印度理工学院德里分校	印度理工学院德里	Indian Institute of Technology Delhi	印度	123
+佐治亚理工学院		Georgia Institute of Technology	美国	123
+皇家墨尔本理工大学	墨尔本皇家理工大学	RMIT University	澳大利亚	125
+成均馆大学		Sungkyunkwan University	韩国	126
+马来西亚国民大学		Universiti Kebangsaan Malaysia	马来西亚	126
+罗马第一大学	罗马大学	Sapienza University of Rome	意大利	128
+印度理工学院孟买分校	印度理工学院孟买校区	Indian Institute of Technology Bombay	印度	129
+柏林洪堡大学		Humboldt-Universität zu Berlin	德国	130
+奥胡斯大学		Aarhus University	丹麦	131
+巴斯大学		University of Bath	英国	132
+马来西亚博特拉大学		Universiti Putra Malaysia	马来西亚	134
+马来西亚理科大学		Universiti Sains Malaysia	马来西亚	134
+墨西哥国立自治大学		Universidad Nacional Autónoma de México	墨西哥	136
+纽卡斯尔大学（英国）	纽卡斯尔大学	Newcastle University	英国	137
+博洛尼亚大学		Alma Mater Studiorum - Università di Bologna	意大利	138
+麦考瑞大学		Macquarie University	澳大利亚	138
+埃因霍温理工大学	埃因霍温科技大学	Eindhoven University of Technology	荷兰	140
+北卡罗来纳大学教堂山分校		University of North Carolina at Chapel Hill	美国	140
+伊拉斯姆斯大学	鹿特丹伊拉斯姆斯大学	Erasmus University Rotterdam	荷兰	140
+沙特国王大学		King Saud University	沙特	143
+德州农工大学	得克萨斯农工大学	Texas A&M University		144
+柏林工业大学		Technische Universität Berlin	德国	145
+南加州大学		University of Southern California	美国	146
+格罗宁根大学		University of Groningen	荷兰	147
+利物浦大学		University of Liverpool	英国	147
+斯德哥尔摩大学		Stockholm University	瑞典	147
+开普敦大学		University of Cape Town	南非	150
+西安大略大学	西部大学	Western University	加拿大	151
+维也纳大学		University of Vienna	奥地利	152
+马来西亚理工大学	马来西亚工艺大学	Universiti Teknologi Malaysia	马来西亚	153
+瓦赫宁根大学与研究院		Wageningen University & Research		153
+埃克塞特大学		University of Exeter	英国	155
+日内瓦大学		University of Geneva	瑞士	155
+兰卡斯特大学	兰开斯特大学	Lancaster University	英国	157
+巴塞尔大学		University of Basel	瑞士	158
+汉阳大学		Hanyang University	韩国	159
+巴塞罗那大学		Universitat de Barcelona	西班牙	160
+密歇根州立大学		Michigan State University	美国	161
+根特大学		Ghent University	比利时	162
+阿卜杜勒阿齐兹国王大学		King Abdulaziz University	沙特	163
+名古屋大学		Nagoya University	日本	164
+查尔姆斯工业大学	查尔姆斯理工大学	Chalmers University of Technology	瑞典	165
+哈萨克国立大学	阿尔/阿里-法拉比哈萨克国立大学	Al-Farabi Kazakh National University	哈萨克斯坦	166
+圣路易斯华盛顿大学		Washington University in St. Louis	美国	167
+蒙特利尔大学		Université de Montréal	加拿大	168
+约克大学（英国）	约克大学	University of York	英国	169
+北海道大学		Hokkaido University	日本	170
+九州大学		Kyushu University	日本	170
+巴塞罗那自治大学		Universitat Autònoma de Barcelona	西班牙	172
+麦克马斯特大学		McMaster University	加拿大	173
+亚利桑那州立大学		Arizona State University	美国	173
+智利大学		Universidad de Chile	智利	173
+国立清华大学	新竹清华	National Tsing Hua University - NTHU	台湾	176
+哈里发大学	哈利法大学	Khalifa University	阿联酋	177
+加州大学圣塔芭芭拉分校		University of California, Santa Barbara	美国	179
+印度理工学院马德拉斯分校	印度马德拉斯技术学院	Indian Institute of Technology Madras	印度	180
+卡迪夫大学		Cardiff University	英国	181
+艾茉莉大学	埃默里大学	Emory University	美国	182
+科廷大学		Curtin University	澳大利亚	183
+伯尔尼大学		University of Bern	瑞士	184
+卧龙岗大学	伍伦贡大学	University of Wollongong	澳大利亚	184
+马德里康普斯顿大学	马德里康普顿斯大学	Complutense University of Madrid	西班牙	187
+蒙特雷理工学院		Tecnológico de Monterrey	墨西哥	187
+印度尼西亚大学		Universitas Indonesia	印尼	189
+俄亥俄州立大学		The Ohio State University	美国	190
+皇后大学		Queen's University at Kingston	加拿大	191
+鲁汶大学（法语）	天主教鲁汶大学(法语区)/法语鲁汶大学/新鲁汶大学	Université catholique de Louvain	比利时	191
+汉堡大学		Universität Hamburg	德国	193
+阿姆斯特丹自由大学		Vrije Universiteit Amsterdam	荷兰	194
+雷丁大学		University of Reading	英国	194
+早稻田大学	早稻田	Waseda University	日本	196
+奥塔戈大学	奥塔哥大学	University of Otago	新西兰	197
+维也纳技术大学	维也纳工业大学	Technische Universität Wien	奥地利	197
+贝尔法斯特女王大学		Queen's University Belfast	英国	199
+阳明交通大学	国立阳明交通大学/阳明大学	National Yang Ming Chiao Tung University		199
+弗莱堡大学	弗赖堡大学	Albert-Ludwigs-Universitaet Freiburg	德国	201
+哥德堡大学		University of Gothenburg	瑞典	202
+国立成功大学	成大	National Cheng Kung University	台湾	203
+特文特大学	特温特大学	University of Twente	荷兰	203
+里昂高等师范学院		École Normale Supérieure de Lyon	法国	205
+马德里自治大学		Universidad Autónoma de Madrid	西班牙	206
+波恩大学		Rheinische Friedrich-Wilhelms-Universität Bonn	德国	207
+迪肯大学		Deakin University	澳大利亚	207
+马里兰大学学院公园分校	马里兰大学帕克分校	University of Maryland, College Park	美国	207
+明尼苏达大学双城分校		University of Minnesota Twin Cities	美国	210
+卡尔加里大学		University of Calgary	加拿大	211
+佛罗里达大学		University of Florida	美国	212
+洛桑大学		University of Lausanne	瑞士	212
+洛斯安第斯大学	安德斯大学/哥伦比亚洛斯安第斯大学	Universidad de los Andes	委内瑞拉	212
+蒂宾根大学		Eberhard Karls Universität Tübingen	德国	215
+庆应义塾大学	庆应	Keio University	日本	215
+印度理工学院克勒格布尔分校	印度理工学院卡拉格普尔分校	Indian Institute of Technology Kharagpur	印度	215
+德累斯顿工业大学		Technische Universität Dresden	德国	218
+渥太华大学		University of Ottawa	加拿大	219
+印度科学研究所	印度科学理工学院	Indian Institute of Science		219
+朱拉隆功大学		Chulalongkorn University	泰国	221
+印度理工学院坎普尔分校	印度理工学院坎普尔	Indian Institute of Technology Kanpur	印度	222
+特拉维夫大学		Tel Aviv University	以色列	223
+加札马达大学	加查马达大学	Gadjah Mada University	印尼	224
+拉夫堡大学		Loughborough University	英国	225
+昆士兰科技大学		Queensland University of Technology	澳大利亚	226
+布鲁塞尔自由大学（法语）	布鲁塞尔自由大学	Universite libre de Bruxelles	比利时	227
+纽卡斯尔大学（澳洲）	澳大利亚纽卡斯尔大学	The University of Newcastle, Australia	澳大利亚	227
+阿联酋大学		United Arab Emirates University	阿联酋	229
+里斯本大学		University of Lisbon	葡萄牙	230
+梅西大学		Massey University	新西兰	230
+埃尔朗根-纽伦堡大学		Friedrich-Alexander-Universität Erlangen-Nürnberg	德国	232
+坎皮纳斯大学		Universidade Estadual de Campinas	巴西	233
+拉筹伯大学	乐卓博大学	La Trobe University	澳大利亚	233
+帕多瓦大学		Università di Padova	意大利	233
+罗切斯特大学	罗彻斯特大学	University of Rochester	美国	236
+贝鲁特美国大学		American University of Beirut	黎巴嫩	237
+波尔图大学		University of Porto	葡萄牙	237
+马斯特里赫特大学		Maastricht University	荷兰	239
+惠灵顿维多利亚大学	维多利亚大学	Victoria University of Wellington	新西兰	240
+耶路撒冷希伯来大学		The Hebrew University of Jerusalem	以色列	240
+都灵理工大学		Politecnico di Torino	意大利	242
+哥廷根大学		University of Göttingen	德国	243
+哈马德·本·哈利法大学		Hamad bin Khalifa University		244
+香港浸会大学	港浸会	Hong Kong Baptist University	香港	244
+科克大学学院	科克大学	University College Cork	爱尔兰	246
+达特茅斯学院		Dartmouth College	美国	247
+马萨诸塞大学阿默斯特分校	麻省大学阿默斯特分校	University of Massachusetts Amherst	美国	247
+范德堡大学		Vanderbilt University	美国	250
+马来西亚石油大学	国油大学	Universiti Teknologi PETRONAS	马来西亚	251
+斯凯莱德大学	斯特拉斯克莱德大学	University of Strathclyde	英国	251
+达姆施塔特工业大学		Technical University of Darmstadt	德国	253
+泰勒大学	泰莱大学	Taylor's University	马来西亚	253
+万隆理工学院		Institut Teknologi Bandung	印度尼西亚	255
+巴黎第一大学		Université Paris 1 Panthéon-Sorbonne	法国	257
+哥伦比亚国立大学		Universidad Nacional de Colombia	哥伦比亚	259
+坎特伯雷大学		University of Canterbury	新西兰	261
+阿伯丁大学		University of Aberdeen	英国	262
+纳瓦拉大学		University of Navarra	西班牙	262
+萨里大学		University of Surrey	英国	262
+布拉格查尔斯大学	布拉格查理大学	Charles University	捷克	265
+庞培法布拉大学		Universitat Pompeu Fabra	西班牙	265
+挪威科技大学		Norwegian University of Science And Technology	挪威	267
+格里菲斯大学		Griffith University	澳大利亚	268
+思特雅大学	斯特雅大学	UCSI University	马来西亚	269
+中东理工大学		Middle East Technical University	土耳其	269
+华沙大学		University of Warsaw	波兰	271
+北卡罗来纳州立大学		North Carolina State University	美国	272
+科隆大学		University of Cologne	德国	272
+沙迦美国大学	美国沙迦大学	American University of Sharjah	阿联酋	272
+弗吉尼亚大学		University of Virginia	美国	275
+米兰大学		University of Milan	意大利	276
+萨塞克斯大学		University of Sussex	英国	278
+奈梅亨大学	拉德堡德大学	Radboud University	荷兰	279
+安特卫普大学		University of Antwerp	比利时	280
+怀卡托大学		University of Waikato	新西兰	281
+匹兹堡大学		University of Pittsburgh	美国	281
+戴尔豪斯大学	达尔豪斯大学	Dalhousie University	加拿大	283
+爱尔兰高威大学		University of Galway	爱尔兰	284
+澳门大学	澳大	University of Macau	澳门	285
+乔治敦大学		Georgetown University	美国	285
+艾尔朗加大学		Universitas Airlangga	印度尼西亚	287
+卑尔根大学		University of Bergen	挪威	287
+赫瑞瓦特大学		Heriot-Watt University	英国	287
+亚利桑那大学		The University of Arizona	美国	287
+金山大学		University of Witwatersrand	南非	291
+斯旺西大学		Swansea University	英国	292
+加州大学尔湾分校	加州大学欧文分校	University of California, Irvine	美国	293
+布鲁塞尔自由大学（荷语）	布鲁塞尔大学	Vrije Universiteit Brussel	比利时	294
+凯斯西储大学		Case Western Reserve University	美国	294
+圣母大学		University of Notre Dame	美国	294
+斯威本科技大学		Swinburne University of Technology	澳大利亚	294
+伊斯坦布尔理工大学		Istanbul Technical University	土耳其	298
+科罗拉多大学博尔德分校		University of Colorado Boulder	美国	299
+巴黎西岱大学		Université Paris Cité	法国	300
+马德里卡洛斯三世大学		Universidad Carlos III de Madrid	西班牙	301
+斯泰伦博斯大学		Stellenbosch University	南非	302
+南丹麦大学		University of Southern Denmark	丹麦	303
+雅盖隆大学		Jagiellonian University	波兰	303
+奥尔堡大学		Aalborg University	丹麦	306
+印第安纳大学伯明顿分校		Indiana University Bloomington	美国	306
+西门菲莎大学		Simon Fraser University	加拿大	308
+约翰内斯堡大学		University of Johannesburg	南非	308
+林雪平大学		Linköping University	瑞典	310
+伦敦大学城市圣乔治学院		City St George’s, University of London	英国	310
+斯图加特大学		Universität Stuttgart	德国	310
+蔚山国立科技学院		Ulsan National Institute of Science and Technology	韩国	310
+迈阿密大学		University of Miami	美国	314
+塔斯马尼亚大学		University of Tasmania	澳大利亚	314
+法兰克福大学		Goethe-University Frankfurt am Main	德国	316
+国立欧亚大学		L.N. Gumilyov Eurasian National University	哈萨克斯坦	317
+里约热内卢联邦大学		Universidade Federal do Rio de Janeiro	巴西	317
+鲍曼大学	莫斯科国立鲍曼技术大学	Bauman Moscow State Technical University	俄罗斯	320
+格勒诺布尔大学		Université Grenoble Alpes	法国	321
+德黑兰大学		University of Tehran	伊朗	322
+科奇大学		Koç University	土耳其	323
+约旦大学		University of Jordan	约旦	324
+莱斯特大学		University of Leicester	英国	326
+新里斯本大学	里斯本新大学/新葡京大学	Universidade Nova de Lisboa	葡萄牙	327
+德里大学		University of Delhi	印度	328
+罗格斯大学	罗格斯大学新布朗斯维克分校	Rutgers University–New Brunswick	美国	328
+沙迦大学		University of Sharjah	阿联酋	328
+庆熙大学		Kyung Hee University	韩国	331
+萨特巴耶夫大学		Satbayev University	哈萨克斯坦	331
+约克大学（加拿大）		York University	加拿大	333
+马德里理工大学		Universidad Politécnica de Madrid	西班牙	334
+苏丹卡布斯大学		Sultan Qaboos University	阿曼	334
+塔夫斯大学		Tufts University	美国	334
+伊利诺伊大学芝加哥分校		University of Illinois Chicago	美国	334
+印度理工学院古瓦哈提分校		Indian Institute of Technology Guwahati	印度	334
+印度理工学院鲁尔基分校		Indian Institute of Technology Roorkee	印度	339
+奥卢大学		University of Oulu	芬兰	342
+比萨大学		University of Pisa	意大利	343
+国立台湾科技大学		National Taiwan University of Science and Technology	台湾	345
+秘鲁天主教大学		Pontificia Universidad Catolica del Peru	秘鲁	345
+蒂尔堡大学		Tilburg University	荷兰	347
+开罗大学		Cairo University	埃及	347
+科英布拉大学		University of Coimbra	葡萄牙	347
+明斯特大学		University of Münster	德国	350
+以色列理工学院		Technion - Israel Institute of Technology	以色列	350
+因斯布鲁克大学		Universität Innsbruck	奥地利	350
+筑波大学		University of Tsukuba	日本	350
+真纳大学		Quaid-i-Azam University	巴基斯坦	354
+罗马第二大学		University of Rome "Tor Vergata"	意大利	355
+雅典国立科技大学		National Technical University of Athens	希腊	355
+弗吉尼亚理工学院		Virginia Polytechnic Institute and State University	美国	358
+玛希隆大学		Mahidol University	泰国	358
+乔治华盛顿大学		George Washington University	美国	358
+维多利亚大学（加拿大）		University of Victoria	加拿大	358
+比勒陀利亚大学		University of Pretoria	南非	362
+菲律宾大学		University of the Philippines	菲律宾	362
+塔尔图大学		University of Tartu	爱沙尼亚	362
+图尔库大学	图库大学	University of Turku	芬兰	366
+巴黎政治学院		Sciences Po	法国	367
+俄罗斯友谊大学	俄罗斯人民友谊大学/人民友谊大学	RUDN University	俄国	367
+文莱达鲁萨兰大学		Universiti Brunei Darussalam	文莱	367
+韩国大邱庆北科学技术学院		Daegu Gyeongbuk Institute of Science and Technology	韩国	370
+巴基斯坦国立科技大学		National University of Sciences & Technology (NUST) Islamabad	巴基斯坦	371
+博阿齐奇大学		Bogaziçi Üniversitesi	土耳其	371
+哈韦里安纳主教大学		Pontificia Universidad Javeriana	哥伦比亚	371
+牛津布鲁克斯大学		Oxford Brookes University	英国	374
+沙里夫理工大学		Sharif University of Technology	伊朗	375
+圣彼得堡国立大学		Saint Petersburg State University	俄罗斯	375
+萨斯喀彻温大学		University of Saskatchewan	加拿大	378
+列日大学		Université de Liège	比利时	379
+那不勒斯腓特烈二世大学		University of Naples - Federico II	意大利	379
+东安格利亚大学		University of East Anglia	英国	381
+开罗美国大学		The American University in Cairo	埃及	381
+卢森堡大学		University of Luxembourg	卢森堡	381
+东北大学（美国）	美国东北大学	Northeastern University	美国	384
+光州科技学院		Gwangju Institute of Science and Technology	韩国	385
+伦敦布鲁内尔大学		Brunel University of London	英国	385
+佛林德斯大学		Flinders University	澳大利亚	387
+伦敦大学伯克贝克学院		Birkbeck, University of London	英国	388
+雅典大学		National and Kapodistrian University of Athens	希腊	390
+阿布扎比大学		Abu Dhabi University	阿联酋	391
+加泰罗尼亚理工大学		Universitat Politècnica de Catalunya · BarcelonaTech	西班牙	392
+世宗大学		Sejong University	韩国	392
+阿斯顿大学		Aston University	英国	395
+波鸿大学		Ruhr-Universität Bochum	德国	395
+肯特大学		University of Kent	英国	397
+拉彭兰塔-拉赫蒂工业大学	LUT大学/拉彭兰塔理工大学	Lappeenranta-Lahti University of Technology LUT	芬兰	397
+茂物农业大学		IPB University	印度尼西亚	399
+西悉尼大学		Western Sydney University	澳大利亚	400
+格拉纳达大学		University of Granada	西班牙	401
+利默里克大学		University of Limerick	爱尔兰	401
+于默奥大学		Umea University	瑞典	401
+佛罗伦萨大学		University of Florence	意大利	404
+萨班哲大学		Sabanci University	土耳其	404
+里昂国立应用科学学院	INSA Lyon	Institut National des Sciences Appliquées de Lyon	法国	406
+林肯大学（新西兰）		Lincoln University	新西兰	407
+都灵大学		University of Turin	意大利	408
+圣心天主大学		Università Cattolica del Sacro Cuore	意大利	409
+奥克兰理工大学		Auckland University of Technology	新西兰	410
+都柏林城市大学		Dublin City University	爱尔兰	410
+南昆士兰大学		University of Southern Queensland	澳大利亚	410
+纽约州立大学水牛城分校		University at Buffalo SUNY	美国	410
+双威大学		Sunway University	马来西亚	410
+毕尔坎特大学		Bilkent University	土耳其	415
+布拉格工业大学		Czech Technical University in Prague	捷克	416
+曼海姆大学		Universität Mannheim	德国	416
+维尔茨堡大学		Julius-Maximilians-Universität Würzburg	德国	416
+阿威罗大学		University of Aveiro	葡萄牙	419
+国立台北科技大学		National Taipei University of Technology	台湾	420
+斯特拉斯堡大学		Université de Strasbourg	法国	420
+瓦伦西亚理工大学		Universitat Politecnica de Valencia	西班牙	422
+华盛顿州立大学		Washington State University	美国	423
+默多克大学		Murdoch University	澳大利亚	423
+帕维亚大学		Università degli Studi di Pavia	意大利	423
+坦佩雷大学	坦佩雷理工大学	Tampere University	芬兰	423
+格拉茨工业大学		Graz University of Technology	奥地利	427
+邓迪大学		University of Dundee	英国	428
+马赛大学	艾克斯-马赛大学	Aix-Marseille University	法国	428
+马萨里克大学		Masaryk University	捷克	430
+蒙彼利埃大学		Université de Montpellier	法国	430
+瓦伦西亚大学		Universitat de Valencia	西班牙	430
+汉诺威大学		Leibniz University Hannover	德国	433
+国立台湾师范大学		National Taiwan Normal University	台湾	435
+拉蒙卢尔大学		Universitat Ramon Llull	西班牙	436
+穆罕默德·本·法赫德王子大学		Prince Mohammad Bin Fahd university	沙特	436
+IE大学	西班牙IE大学/西班牙IE商学院	IE University	西班牙	438
+国立中山大学		National Sun Yat-sen University	台湾	439
+阿治曼大学		Ajman University	阿联酋	440
+澳门科技大学		Macau University of Science and Technology	澳门	440
+俄罗斯国家研究型高等经济大学	俄罗斯高等经济大学/高等经济大学	HSE University	俄罗斯	440
+加州大学河滨分校		University of California, Riverside	美国	440
+康斯坦茨大学		Universität Konstanz	德国	440
+詹姆斯库克大学		James Cook University	澳大利亚	440
+维尔纽斯大学		Vilnius University	立陶宛	446
+白俄罗斯国立大学		Belarusian State University	白俄罗斯	447
+拜罗伊特大学		University of Bayreuth	德国	448
+爱荷华州立大学		Iowa State University	美国	449
+喀山联邦大学		Kazan (Volga region) Federal University	俄罗斯	450
+圣保罗州立大学		UNESP	巴西	450
+美因茨大学		Johannes Gutenberg Universität Mainz	德国	452
+纽约州立大学石溪分校		Stony Brook University, State University of New York	美国	452
+塞浦路斯大学		University of Cyprus	塞浦路斯	452
+阿米尔卡比尔理工大学	阿米喀布尔理工大学	Amirkabir University of Technology	伊朗	456
+埃塞克斯大学		Essex, University of	英国	456
+国立拉普拉塔大学		Universidad Nacional de La Plata	阿根廷	458
+加州大学圣克鲁兹分校		University of California, Santa Cruz	美国	458
+科罗拉多州立大学		Colorado State University	美国	458
+伦敦大学皇家霍洛威学院		Royal Holloway, University of London	英国	461
+圣拉斐尔大学		Università Vita-Salute San Raffaele	意大利	461
+新西伯利亚国立大学		Novosibirsk State University	俄罗斯	461
+约旦科技大学		Jordan University of Science & Technology	约旦	461
+安娜大学		Anna University	印度	465
+堪萨斯大学		University of Kansas	美国	465
+康考迪亚大学		Concordia University	加拿大	465
+本古里安大学		Ben-Gurion University of The Negev	以色列	469
+拉瓦尔大学		Université Laval	加拿大	469
+塞维利亚大学		Universidad de Sevilla	西班牙	469
+塔什干灌溉与农业机械化工程国立研究大学	TIIAME	Tashkent Institute of Irrigation and Agricultural Mechanization Engineers (TIIAME)-National Research University	乌兹别克斯坦	469
+釜山国立大学		Pusan National University	韩国	473
+林茨大学		Johannes Kepler University Linz	奥地利	473
+卢加诺大学		USI - Università della Svizzera italiana	瑞士	473
+波茨坦大学		Universität Potsdam	德国	477
+莫斯科物理技术学院		Moscow Institute of Physics and Technology	俄罗斯	477
+韩国中央大学		Chung-Ang University	韩国	479
+广岛大学		Hiroshima University	日本	480
+神户大学		Kobe University	日本	482
+越南维新大学		Duy Tan University	越南	482
+特伦托大学		University of Trento	意大利	485
+亚里士多德大学		Aristotle University of Thessaloniki	希腊	485
+埃迪斯科文大学		Edith Cowan University	澳大利亚	487
+弗莱贝格工业大学		Technische Universität Bergakademie Freiberg	德国	487
+华沙工业大学		Warsaw University of Technology	波兰	487
+智利圣地亚哥大学		Universidad de Santiago de Chile	智利	490
+阿卜杜勒拉曼费萨尔大学		Imam Abdulrahman Bin Faisal University	沙特	491
+马来西亚北方大学		Universiti Utara Malaysia	马来西亚	491
+波尔多大学		University of Bordeaux	法国	494
+堪培拉大学		University of Canberra	澳大利亚	494
+吉森大学		Justus-Liebig-University Giessen	德国	496
+伊朗科技大学		Iran University of Science and Technology	伊朗	496
+于韦斯屈莱大学		University of Jyväskylä	芬兰	498
+哥斯达黎加大学		Universidad de Costa Rica	哥斯达黎加	499
+托木斯克国立大学		Tomsk State University	俄罗斯	499
+中央昆士兰大学		Central Queensland University	澳大利亚	499
+香港教育大学		The Education University of Hong Kong	香港	530
+国立中央大学		National Central University	台湾	587
+台北医学大学		Taipei Medical University	台湾	597
+国立政治大学		National Chengchi University	台湾	604
+国立中兴大学		National Chung Hsing University	台湾	628
+长庚大学		Chang Gung University	台湾	668
+岭南大学		Lingnan University, Hong Kong	香港	701
+台湾亚洲大学		Asia University Taiwan	台湾	711
+香港都会大学		Hong Kong Metropolitan University	香港	781
+澳门理工大学		Macao Polytechnic University	澳门	901
+国立中正大学	中正大学	National Chung Cheng University	台湾	951
+元智大学		Yuan Ze University	台湾	1001
+中原大学		Chung Yuan Christian University	台湾	1001
+淡江大学		Tamkang University	台湾	1201
+东海大学（台湾）		Tunghai University	台湾	1201
+逢甲大学		Feng Chia University	台湾	1201
+辅仁大学		Fu Jen Catholic University	台湾	1201
+国立东华大学	东华大学（台湾）	National Dong Hwa University	台湾	1201
+国立勤益科技大学	勤益科技大学	National Chinyi University of Technology	台湾	1201
+国立台湾海洋大学	台湾海洋大学	National Taiwan Ocean University	台湾	1201
+长荣大学		Chang Jung Christian University	台湾	1201
+朝阳科技大学		Chaoyang University of Technology	台湾	1401
+国立台北大学	台北大学	National Taipei University	台湾	1401

@@ -84,12 +84,33 @@ class ResolveSchoolTest(unittest.TestCase):
                 self.assertEqual(cands, [])
 
     def test_ambiguous_abbreviations_ask_the_user(self):
-        self.assertEqual(self.resolve("东大"), (None, ["东北大学", "东南大学"]))
+        self.assertEqual(self.resolve("东大"), (None, ["东北大学", "东南大学", "东京大学" + query.OVERSEAS]))
         school, cands = self.resolve("华师")
         self.assertIsNone(school)
         self.assertEqual(cands, ["华东师范大学", "华中师范大学", "华南师范大学"])
         self.assertEqual(self.resolve("交大"), (None, ["上海交通大学", "北京交通大学",
                                                     "西南交通大学", "西安交通大学"]))
+
+    def test_overseas_schools_are_recognised(self):
+        for text in ("哈佛大学", "哈佛", "Harvard University", "MIT", "港大", "牛津大学", "东京大学"):
+            with self.subTest(text=text):
+                school, cands = self.resolve(text)
+                self.assertTrue(school and school.overseas and school.abbr is None, cands)
+        self.assertEqual(self.resolve("港大")[0].region, "香港")
+        out = query.query_score_line("哈佛大学", 2026, "计算机")
+        self.assertIn("不参加内地考研统考", out)
+        self.assertIn("美国的院校", out)
+        out = query.query_score_line("东京犬学", 2026, "")
+        self.assertIn("最接近的是东京大学", out)
+
+    def test_a_real_collision_is_left_to_the_user(self):
+        # 「南阳理工大学」同时像南京理工、沈阳理工（真实存在，本库没数据）和南洋理工（境外），不替用户猜
+        school, cands = self.resolve("南阳理工大学")
+        self.assertIsNone(school)
+        self.assertEqual(cands[:3], ["南京理工大学", "沈阳理工大学" + query.UNCOVERED,
+                                     "南洋理工大学" + query.OVERSEAS])
+        out = query.query_score_line("南阳理工大学", 2026, "计算机")
+        self.assertIn("匹配到多所学校", out)
 
     def test_short_abbreviation_is_never_fuzzy(self):
         self.assertEqual(self.resolve("天犬"), (None, []))
@@ -105,6 +126,39 @@ class ResolveSchoolTest(unittest.TestCase):
     def test_non_school_text(self):
         self.assertEqual(self.resolve("B区院校"), (None, []))
         self.assertEqual(self.resolve(""), (None, []))
+
+
+class ResolveRuleTest(unittest.TestCase):
+    """用内存里的一个小库测解析规则本身，不依赖真实数据。"""
+
+    def setUp(self):
+        self.con = sqlite3.connect(":memory:")
+        self.con.executescript(
+            "CREATE TABLE schools (school_id INTEGER PRIMARY KEY, name TEXT, abbr TEXT,"
+            " is_overseas INTEGER, province TEXT);"
+            "CREATE TABLE school_aliases (alias_id INTEGER PRIMARY KEY, school_id INTEGER,"
+            " alias TEXT, priority INTEGER);")
+        self.con.executemany("INSERT INTO schools VALUES (?, ?, ?, ?, ?)", [
+            (1, "南京理工大学", "NJUST", 0, "江苏"), (2, "南洋理工大学", None, 1, "新加坡"),
+            (3, "牛津大学", None, 1, "英国"), (4, "天津大学", "TJU", 0, "天津")])
+
+    def tearDown(self):
+        self.con.close()
+
+    def test_an_exact_overseas_name_is_never_treated_as_a_typo(self):
+        school, cands = query.resolve_school(self.con, "牛津大学")     # 和天津大学只差一个字
+        self.assertEqual((school.name, school.overseas, school.abbr), ("牛津大学", True, None))
+
+    def test_an_overseas_neighbour_only_adds_a_hint(self):
+        school, cands = query.resolve_school(self.con, "南阳理工大学")  # 南京理工、南洋理工各差一个字
+        self.assertEqual((school.name, school.how, school.also), ("南京理工大学", "fuzzy", ("南洋理工大学",)))
+
+    def test_an_uncovered_domestic_neighbour_makes_it_ambiguous(self):
+        self.con.execute("INSERT INTO schools VALUES (5, '沈阳理工大学', NULL, 0, '辽宁')")
+        school, cands = query.resolve_school(self.con, "南阳理工大学")
+        self.assertIsNone(school)
+        self.assertEqual(cands, ["南京理工大学", "沈阳理工大学" + query.UNCOVERED,
+                                 "南洋理工大学" + query.OVERSEAS])
 
 
 @unittest.skipIf(con is None, "没有可用的 manual.db")
