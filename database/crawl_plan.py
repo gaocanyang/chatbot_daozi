@@ -9,7 +9,9 @@
 
 约定:
   - 读取现有 <folder>/data.md, 只替换「## <year> 招生目录」节, 分数线节原样保留
-  - 幂等: 重跑替换同名节
+  - 原始接口响应存档到 raw/<folder>/plan_<year>.json
+  - 来源声明写在 <folder>/declare.md 的「- 招生专业目录：」行, 其它行原样保留
+  - 幂等: 重跑替换同名节; 接口没返回数据的年份保留原有节
   - 招生人数为专业总数, 同专业多方向重复出现, 不可相加
 """
 import argparse
@@ -24,11 +26,19 @@ STATIC = "https://static.kaoyan.cn"
 API = "https://api.kaoyan.cn/h5/school/planList"
 ROOT = Path(__file__).parent
 SLEEP = 1.6
-HEADER = ("| 学院 | 专业 | 代码 | 学位 | 学习方式 | 研究方向 | 招生人数 | 考试科目 | 备注 |")
-SEP = "|---|---|---|---|---|---|---|---|---|"
+HEADER = ("| 学院 | 专业 | 代码 | 学位 | 学习方式 | 研究方向 | 招生人数 | 考试科目 | 备注 "
+          "| 考试方式 | 学院ID | 行ID |")
+SEP = "|" + "---|" * 12
 NOTE = ("注：招生人数为专业招生总数，非方向人数；同专业多个方向重复列出，人数不可相加。"
         "人数 0 表示未公布或仅招推免，原样保留。")
 PLAN_HEADING = re.compile(r"^## (\d{4}) 招生目录$")
+YEAR = re.compile(r"^## (\d{4}) ")
+
+
+def section_order(section):
+    """data.md 里的节：「分数线」排在「招生目录」前面，各自按年份。"""
+    m = YEAR.match(section[0])
+    return (0 if section[0].endswith("分数线") else 1, int(m.group(1)) if m else 0)
 
 
 def http_json(url, body=None):
@@ -82,12 +92,14 @@ def resolve_ids():
     return out
 
 
-def fetch_plan(sid, year, limit=1000, log=print):
+def fetch_plan(sid, year, raw_dir, limit=1000, log=print):
     seen, total, page = {}, None, 1
     while True:
         j = http_json(API, {"school_id": sid, "year": year,
                             "page": page, "limit": limit})
         time.sleep(SLEEP)
+        if str(j.get("code")) not in ("0000", "None"):
+            raise RuntimeError(f"接口返回 code={j.get('code')} message={j.get('message')}")
         d = j.get("data") or {}
         rows = d.get("data") or []
         total = d.get("total", total)
@@ -102,6 +114,11 @@ def fetch_plan(sid, year, limit=1000, log=print):
         page += 1
     if total is not None and len(seen) < total:
         log(f"    [!] {year} 只拿到 {len(seen)}/{total} 条")
+    if seen:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        (raw_dir / f"plan_{year}.json").write_text(
+            json.dumps({"total": total, "rows": list(seen.values())},
+                       ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return list(seen.values()), total
 
 
@@ -118,6 +135,9 @@ def plan_section(year, rows):
             num(r.get("recruit_number")),
             exam_text(r.get("exam_subject")),
             (r.get("remark") or r.get("note") or "").strip(),
+            (r.get("exam_class_name") or "").strip(),      # 考试方式
+            r.get("depart_id"),                            # 学院 ID
+            str(r.get("plan_id") or "").strip(),           # 行 ID
         ))
     recs.sort(key=lambda x: (x[0], x[2], x[1], x[5]))
     lines = [f"## {year} 招生目录", "", HEADER, SEP]
@@ -155,27 +175,28 @@ def update_declare(out_dir, sid, years):
     old = f.read_text(encoding="utf-8") if f.exists() else "# 数据来源声明\n"
     keep = [l for l in old.splitlines()
             if not l.startswith("- 招生专业目录：") and not l.startswith("- 爬取日期：")]
-    keep.append(f"- 爬取日期：{datetime.now().strftime('%Y-%m-%d')}")
     keep.append(f"- 招生专业目录：院校库招生计划数据（school/{sid}/plan，年份 "
-                f"{'/'.join(str(y) for y in years)}）")
+                f"{'/'.join(str(y) for y in years)}），爬取日期 {datetime.now().strftime('%Y-%m-%d')}")
     f.write_text("\n".join(keep).strip() + "\n", encoding="utf-8")
 
 
 def process(folder, school, sid, years, limit, log=print):
     md_path = folder / "data.md"
-    text = md_path.read_text(encoding="utf-8")
-    head, sections = split_md(text)
-    sections = [s for s in sections if not (
-        (m := PLAN_HEADING.match(s[0])) and int(m.group(1)) in years)]
-    added = 0
+    head, sections = split_md(md_path.read_text(encoding="utf-8"))
+    raw_dir = ROOT / "raw" / folder.name
+    fresh, added = {}, 0
     for year in years:
-        rows, total = fetch_plan(sid, year, limit, log)
+        rows, total = fetch_plan(sid, year, raw_dir, limit, log)
         log(f"    [{year}] {len(rows)} 条 (total={total})")
-        if rows:
-            sections.append([f"## {year} 招生目录", []])
-            body = plan_section(year, rows)
-            sections[-1][1] = body.split("\n")[1:]
-            added += len(rows)
+        if not rows:
+            log("    [!] 没拿到数据，保留原有节")
+            continue
+        fresh[year] = [f"## {year} 招生目录", plan_section(year, rows).split("\n")[1:]]
+        added += len(rows)
+    sections = [s for s in sections
+                if not ((m := PLAN_HEADING.match(s[0])) and int(m.group(1)) in fresh)]
+    sections += list(fresh.values())
+    sections.sort(key=section_order)
     md_path.write_text(rebuild_md(head, sections), encoding="utf-8")
     update_declare(folder, sid, years)
     return added

@@ -1,19 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Markdown 管道表格 → SQLite 转换器（database 层通用工具，与 crawler 平级）。
+"""Markdown 管道表格 → SQLite 转换器（database 层的通用小工具）。
 
-两种用法:
+用法:
+    python md2sqlite.py --md 数据.md [--db out.db] [--table 表名] [--types 列:TEXT] [--drop]
 
-一、约定扫描（无参数或 --only）:
-    python md2sqlite.py               # 扫 <本目录>/*/data.md, 全部汇入 manual.db
-    python md2sqlite.py --only SJTU   # 只处理 SJTU/data.md
-    表名自动加文件夹前缀: SJTU/data.md 里的「## 电院」表 -> SJTU_电院
-    目标库: 本目录下 manual.db
-
-二、单文件模式（老用法不变）:
-    python md2sqlite.py --md 数据.md --db out.db [--table 表名] [--types 列:TEXT] [--drop]
+把任意 Markdown 文件里的管道表格原样转成 SQLite 表，目标库默认是同目录下的同名 .db。
+各校 data.md 汇入 manual.db 不走这里，用 build_db.py（按 schema.sql 建表），它复用本文件的 parse_tables()。
 
 规则:
-  - 表名取"最近的上一级标题", 无标题则 table_1/2/...; 扫描模式强制加文件夹前缀
+  - 表名取"最近的上一级标题", 无标题则 table_1/2/...
   - 单元格清洗: **加粗** / `代码` / [链接](url) -> 纯文字
   - 类型推断: 全整数->INTEGER, 全小数->REAL, 其余 TEXT; "53人"这类带单位的按 TEXT
   - 重复运行报"表已存在", 用 --drop 覆盖; 专业代码等前导零列记得 --types 列名:TEXT
@@ -157,13 +152,11 @@ def write_tables(db_path: Path, tables, drop: bool, forced: dict, prefix: str = 
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--md", help="单文件模式: 指定 md 文件")
-    ap.add_argument("--db", help="单文件模式: 指定目标库")
-    ap.add_argument("--table", help="单文件模式: 自定义表名")
+    ap = argparse.ArgumentParser(description="把 Markdown 文件里的管道表格转成 SQLite 表")
+    ap.add_argument("--md", required=True, help="Markdown 文件")
+    ap.add_argument("--db", help="目标库，默认与 md 文件同名的 .db")
+    ap.add_argument("--table", help="只有一个表时，自定义表名")
     ap.add_argument("--types", help="强制类型, 如 分数线:INTEGER,代码:TEXT")
-    ap.add_argument("--only", help="扫描模式: 只处理指定文件夹(如 SJTU)")
-    ap.add_argument("--root", default=str(HERE), help="扫描根目录(默认脚本所在目录)")
     ap.add_argument("--drop", action="store_true", help="表已存在时先删")
     args = ap.parse_args()
 
@@ -173,36 +166,14 @@ def main():
             col, _, typ = pair.partition(":")
             forced[col.strip()] = typ.strip().upper()
 
-    # ---- 单文件模式 ----
-    if args.md:
-        tables = parse_tables(Path(args.md).read_text(encoding="utf-8"))
-        if not tables:
-            sys.exit("[!] 没找到管道表格")
-        if args.table and len(tables) == 1:
-            tables[0] = (safe_name(args.table, "table_1"), *tables[0][1:])
-        n = write_tables(Path(args.db or HERE / "manual.db"), tables, args.drop, forced)
-        print(f"[done] 共 {n} 行 -> {args.db}")
-        return
-
-    # ---- 约定扫描模式 ----
-    root = Path(args.root)
-    targets = sorted(
-        d for d in root.iterdir() if d.is_dir() and (d / "data.md").exists()
-    )
-    if args.only:
-        targets = [d for d in targets if d.name == args.only]
-    if not targets:
-        sys.exit(f"[!] {root} 下没找到任何 */data.md（约定：每个学校文件夹放一个 data.md）")
-    manual_db = root / "manual.db"
-    grand = 0
-    for d in targets:
-        tables = parse_tables((d / "data.md").read_text(encoding="utf-8"))
-        if not tables:
-            print(f"[空] {d.name}/data.md 没有表格")
-            continue
-        print(f"== {d.name}/data.md ({len(tables)} 个表)")
-        grand += write_tables(manual_db, tables, args.drop, forced, prefix=d.name)
-    print(f"[done] 共 {grand} 行, {len(targets)} 个文件夹 -> {manual_db}")
+    tables = parse_tables(Path(args.md).read_text(encoding="utf-8"))
+    if not tables:
+        sys.exit("[!] 没找到管道表格")
+    if args.table and len(tables) == 1:
+        tables[0] = (safe_name(args.table, "table_1"), *tables[0][1:])
+    db = Path(args.db) if args.db else Path(args.md).with_suffix(".db")
+    n = write_tables(db, tables, args.drop, forced)
+    print(f"[done] 共 {n} 行 -> {db}")
 
 
 if __name__ == "__main__":

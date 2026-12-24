@@ -19,7 +19,10 @@ venv/
 
 # ---- 爬虫中间产物与生成物 ----
 database/crawl_plan_failed.txt
-# manual.db 可由 data.md 用 md2sqlite.py --drop 全量重建，不入库
+database/crawl_score_failed.txt
+# 原始接口响应存档（约 90 MB），可重抓，不入库
+database/raw/
+# manual.db 可由 data.md 用 build_db.py 全量重建，不入库
 database/manual.db
 
 # ---- QLoRA 阶段：工具、虚拟环境和中间产物体积大，不进仓库 ----
