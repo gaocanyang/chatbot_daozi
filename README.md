@@ -174,6 +174,8 @@ python -c "from query import query_score_line; print(query_score_line('复旦', 
 python database\test_build_db.py
 python plugins\astrbot-plugin-score-query\test_tool.py
 python plugins\astrbot-plugin-score-query\test_query.py
+
+# 推到 GitHub 后，Actions 每次推送都会自动跑一遍：编译检查、建库、上面三套测试。见 .github/workflows/ci.yml
 ```
 
 ## 3. 项目架构与结构
@@ -624,6 +626,7 @@ python build_db.py                  # 全量重建 manual.db
 - `school_overseas.tsv`：境外院校名录。`build_db.py` 把它并进 `schools`（`is_overseas = 1`），英文名和简称写进 `school_aliases`
 - `schema.sql`：表结构，唯一一份定义，每一列的含义写在注释里
 - `schema_doc.py`：按 `schema.sql` 和 `manual.db` 生成上面「表结构」一节。数据和表结构变了就重新生成，`test_build_db.py` 会检查 README 和库一致
+- **潜在风险：单元格里的竖线。** 两个爬虫写入 `data.md` 时，会把单元格内的竖线转义成 `\|`；但读表格的 `md2sqlite.parse_tables()`（`build_db.py` 复用它）按竖线切分、不反转义。哪个字段一旦带上竖线，那一行就会被切错列，多出来的列被悄悄丢掉，建库不会报错。目前 165 个 `data.md` 里是 0 处，所以没有修。新增字段，或者上游改了写法之后，先查一下：`grep -c '\\|' database/*/data.md`，有非零的就要先处理
 
 ### 5.3 查询插件
 
@@ -853,6 +856,7 @@ AstrBot 提供方超时是 120 秒，未开流式输出，所以它是一次回�
 - 测评脚本依赖本机 Ollama 与模型标签 `daozi14`。
 - 人格有两份副本：机器人读 WebUI 里的人格，终端和测评读 Modelfile 的 `SYSTEM`，改人格要两处同步。
 - 被要求评价名人时，人格允许用一句带过他是谁、靠什么出名。这一句靠模型记忆，没有工具兜底，可能说错；2026-12-24 复验的 27 句没有出错，见 4.4 节。
+- `data.md` 单元格里的竖线目前没有处理。现在 0 处，一旦出现会让那一行错列且不报错，见 5.2 的「潜在风险」。
 - 查分工具的错别字容错很窄：只认编辑距离为 1 且候选唯一的写法，两个字的简称不做模糊，见 5.3；名录外的境外院校仍可能被当成和它只差一个字的内地院校。经过 AstrBot 时，含错字的提问还可能触发与问题无关的查分调用，这一条还没解决，复验见验收试卷四。
 - `qwen3:14b` 没有固定上下文窗口。`daozi14` 在 Modelfile 里钉了 `num_ctx=16384`；`qwen3:14b` 直接用时窗口取 Ollama 的默认值，12-21 观察到 40960，12-23 观察到 16384 和 4096。窗口不够时提示词被静默截断：12-23 实测，默认 4096 下 4,979 token 的系统提示词只算了 2,050 token，回答变了味。用 `qwen3:14b` 走 AstrBot 之前先设 `OLLAMA_CONTEXT_LENGTH`，或者给它也建一个钉了 `num_ctx` 的 Modelfile。
 - 平台、面板凭据和会话记录都在不入库的 `astrbot/` 里。把运行目录拷给别人之前，先删掉 `cmd_config.json` 和 `data_v4.db`。

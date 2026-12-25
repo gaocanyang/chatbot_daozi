@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 字节码编译，查出语法错误
+        run: python -m compileall -q database plugins
+
+      # manual.db 和 raw/ 不入库，每次都从 data.md 重建；院校名录和境外名录是入库的，不需要联网
+      - name: 建库
+        run: python database/build_db.py
+
+      - name: 测试
+        run: |
+          python database/test_build_db.py
+          python plugins/astrbot-plugin-score-query/test_tool.py
+          python plugins/astrbot-plugin-score-query/test_query.py

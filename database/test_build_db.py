@@ -202,7 +202,9 @@ class RealDataTest(unittest.TestCase):
     def test_scope_and_provenance(self):
         # 现在只保留 2026 年分数线；以后放开新年限，改这里和 README
         self.assertEqual(self.q("SELECT DISTINCT year FROM score_lines ORDER BY 1"), [(2026,)])
-        self.assertEqual(self.one("SELECT COUNT(*) FROM sources WHERE crawled_at IS NULL OR raw_path IS NULL"), 0)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM sources WHERE crawled_at IS NULL"), 0)
+        if (self.root / "raw").is_dir():             # 原始响应不入库，CI 上没有
+            self.assertEqual(self.one("SELECT COUNT(*) FROM sources WHERE raw_path IS NULL"), 0)
         self.assertEqual(self.one("SELECT COUNT(*) FROM score_lines WHERE upstream_row_id IS NULL"
                                   " OR academy_id IS NULL"), 0)
         self.assertEqual(self.one("SELECT COUNT(*) FROM plan_rows WHERE upstream_row_id IS NULL"
