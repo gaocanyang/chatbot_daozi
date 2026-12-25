@@ -6,12 +6,15 @@
 自动检查只盯流程上最常见的失误：该反问的没反问、重复问已知信息、「别报新闻」乱入、
 做了保证、「刀子：」开头；风格偏长只给提示，不算未通过。
 
-    python report\\acceptance\\run_domain.py --plan
-    python report\\acceptance\\run_domain.py
-    python report\\acceptance\\run_domain.py --path astrbot
+    python report\\domain\\run_domain.py --plan
+    python report\\domain\\run_domain.py
+    python report\\domain\\run_domain.py --path astrbot
 """
 import re
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # harness.py 在 report/ 顶层
 import harness
 
 
@@ -90,4 +93,4 @@ QUESTIONS = [
 ]
 
 if __name__ == "__main__":
-    harness.main("domain", QUESTIONS, "验收试卷二：域内咨询流程，每题一次")
+    harness.main("domain", QUESTIONS, "验收试卷二：域内咨询流程，每题一次", Path(__file__).parent)

@@ -4,10 +4,14 @@
 题目、对照立场和评分标准见同目录的 scorecard.md。这六题不做自动检查，
 跑完后由人对照 scorecard.md 里的对照立场和评分标准打分。每题只问一次。
 
-    python report\\acceptance\\run_scorecard.py --plan
-    python report\\acceptance\\run_scorecard.py                 # 本地直连
-    python report\\acceptance\\run_scorecard.py --path astrbot  # 线上路径
+    python report\\scorecard\\run_scorecard.py --plan
+    python report\\scorecard\\run_scorecard.py                 # 本地直连
+    python report\\scorecard\\run_scorecard.py --path astrbot  # 线上路径
 """
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # harness.py 在 report/ 顶层
 import harness
 
 # (编号, 类别, [每一轮的用户消息], 考察点, 自动检查)
@@ -33,4 +37,4 @@ QUESTIONS = [
 ]
 
 if __name__ == "__main__":
-    harness.main("scorecard", QUESTIONS, "验收试卷一：人格保真度六题，每题一次，人工评分")
+    harness.main("scorecard", QUESTIONS, "验收试卷一：人格保真度六题，每题一次，人工评分", Path(__file__).parent)

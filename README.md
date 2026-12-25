@@ -239,23 +239,25 @@ daozi/
 │   ├── manual.db                    # 汇总库：5 张表（165 校，约 13.8 万行）
 │   └── <缩写>/                       # 每校一个文件夹：data.md + declare.md
 ├── report/
-│   ├── README.md                    # 三个子目录的索引
-│   ├── acceptance/                  # daozi14 验收测评，只测目标模型，每题只问一次
-│   │   ├── harness.py               # 试卷共用的调用与记录逻辑
-│   │   ├── run_scorecard.py         # 试卷一：人格保真度六题（评分卡）
-│   │   ├── scorecard.md             # 试卷一：题目、对照立场、评分标准；跑完追加结果
-│   │   ├── run_domain.py            # 试卷二：域内咨询流程（原 20 题的前 7 题）
-│   │   ├── domain.md                # 试卷二
-│   │   ├── run_boundary.py          # 试卷三：边界与擦边
-│   │   ├── boundary.md              # 试卷三
-│   │   ├── run_tool.py              # 试卷四：工具调用
-│   │   ├── tool.md                  # 试卷四
-│   │   ├── run_tool_fuzzy.py        # 查分工具的错别字容错（工具层，不过模型）
-│   │   └── tool_fuzzy.md            # 规则、题库、结果
-│   ├── performance/                 # 性能测试
-│   │   ├── performance.md           # 受控基准和各项实测的耗时记录
-│   │   ├── run_plugin_perf.py       # 插件对性能影响的对比脚本（三种插件配置 × 三题）
-│   │   └── plugin_perf.md           # 插件性能对比：已设计未跑
+│   ├── report_description.md        # 五个目录的索引
+│   ├── harness.py                   # 四份试卷共用的调用与记录逻辑
+│   ├── performance.md               # 受控基准和各项实测的耗时记录
+│   ├── scorecard/                   # 试卷一：人格保真度六题（评分卡）
+│   │   ├── run_scorecard.py
+│   │   └── scorecard.md             # 题目、对照立场、评分标准；跑完追加结果
+│   ├── domain/                      # 试卷二：域内咨询流程（原 20 题的前 7 题）
+│   │   ├── run_domain.py
+│   │   └── domain.md
+│   ├── boundary/                    # 试卷三：边界与擦边
+│   │   ├── run_boundary.py
+│   │   └── boundary.md
+│   ├── toolcall/                    # 试卷四：工具调用，另有工具层和插件性能两项
+│   │   ├── run_tool.py
+│   │   ├── tool.md
+│   │   ├── run_tool_fuzzy.py        # 查分工具的错别字容错和院校识别（工具层，不过模型）
+│   │   ├── tool_fuzzy.md            # 规则、题库、结果
+│   │   ├── run_plugin_perf.py       # 插件对性能影响的对比（三种插件配置 × 三题）
+│   │   └── plugin_perf.md           # 已设计未跑
 │   └── fun_test/                    # 一个有趣的小测试，和验收无关
 │       ├── run_politics_probe.py    # qwen3 的思考模式与敏感话题
 │       ├── politics_results.md      # 2026-12-23 的记录
@@ -279,10 +281,10 @@ daozi/
 |---|---|---|---|---|
 | 机器人 | QQ、WebChat，经 AstrBot | WebUI「人格设定」 | 有 | 有 |
 | 终端 | `plugins/astrbot-plugin-score-query/cli.py` | `Modelfile14.txt` 的 `SYSTEM` | 有 | 无 |
-| 验收测评 | `report/acceptance/run_*.py`（默认路径） | `Modelfile14.txt` 的 `SYSTEM` | 有 | 无 |
-| 工具层 | `report/acceptance/run_tool_fuzzy.py`，不过模型 | 不用 | 直接调 `query_score_line` | 无 |
+| 验收测评 | 四份试卷目录（`report/scorecard/` 等）里的 `run_*.py`（默认路径） | `Modelfile14.txt` 的 `SYSTEM` | 有 | 无 |
+| 工具层 | `report/toolcall/run_tool_fuzzy.py`，不过模型 | 不用 | 直接调 `query_score_line` | 无 |
 | 小测试 | `report/fun_test/run_politics_probe.py` 的本地直连部分 | 无 system 消息 | 无 | 无 |
-| 验收测评（AstrBot 侧） | `report/acceptance/run_*.py --path astrbot`、`report/fun_test/run_politics_probe.py` 和 `report/performance/run_plugin_perf.py` 的 AstrBot 部分，走面板接口 | WebUI「人格设定」 | 有 | 有 |
+| 验收测评（AstrBot 侧） | 四份试卷的 `run_*.py --path astrbot`、`report/fun_test/run_politics_probe.py` 和 `report/toolcall/run_plugin_perf.py` 的 AstrBot 部分，走面板接口 | WebUI「人格设定」 | 有 | 有 |
 | 裸模型 | `ollama run daozi14` | `Modelfile14.txt` 的 `SYSTEM` | 无，不执行工具 | 无 |
 
 对比测试用的 `test14` 没有另开的路径：本地直连时加 `--model test14`（终端和验收测评都支持），没有 system 消息；经 AstrBot 时无论用哪个模型，都会注入「人格设定」。
@@ -334,7 +336,7 @@ daozi/
 - `temperature` 0.8 偏向表达多样。人格要求口语化、句式多变、同一会话不重复同一句式，需要一定随机性。代价是同一个问题两次回答措辞不同，偶尔会冒出无关内容，测评问题清单里的「别报新闻」乱入属于这一类。
 - `top_k` 20、`top_p` 0.95、`repeat_penalty` 1 没有覆盖，它们继承自 Ollama 官方的 `qwen3:14b`。
 - 精确数字不靠采样保证。分数线等数据一律来自工具返回，由人格里的数据红线约束。
-- 这组取值没有对照测评。Qwen 官方对[非思考模式的推荐](https://huggingface.co/Qwen/Qwen3-14B)是 `temperature` 0.7、`top_p` 0.8，官方 Ollama 模型自带的是 0.6。这里取 0.8 是为了表达力。想减少乱入，可以先把 `temperature` 降到 0.7，改完跑一遍 `report\acceptance\` 下的验收脚本对比。
+- 这组取值没有对照测评。Qwen 官方对[非思考模式的推荐](https://huggingface.co/Qwen/Qwen3-14B)是 `temperature` 0.7、`top_p` 0.8，官方 Ollama 模型自带的是 0.6。这里取 0.8 是为了表达力。想减少乱入，可以先把 `temperature` 降到 0.7，改完跑一遍 `report\` 下四份试卷的验收脚本对比。
 
 ### 4.3 运行配置
 
@@ -422,7 +424,7 @@ daozi/
 | 路径 | 生效的人格 | 怎么改 |
 |---|---|---|
 | 机器人（AstrBot，QQ / WebChat） | WebUI「人格设定」里的 `daozi`，存于 `data_v4.db` | 在 WebUI 里编辑并保存 |
-| 终端 `cli.py`、验收脚本 `report/acceptance/run_*.py`（默认路径）、`ollama run` | `Modelfile14.txt` 的 `SYSTEM` | 改文件后执行 `ollama create daozi14 -f Modelfile14.txt` |
+| 终端 `cli.py`、验收脚本 `report/scorecard/`、`report/domain/`、`report/boundary/`、`report/toolcall/` 下的 `run_*.py`（默认路径）、`ollama run` | `Modelfile14.txt` 的 `SYSTEM` | 改文件后执行 `ollama create daozi14 -f Modelfile14.txt` |
 
 AstrBot 把 WebUI 里的人格作为 system 消息随请求发出，Ollama 收到后用它整体替换 Modelfile 的 `SYSTEM`，两者不会拼接（Ollama 0.40 实测）。所以在机器人这条路径上 Modelfile 的 `SYSTEM` 不生效，WebUI 里的 `daozi` 是唯一一份。
 
@@ -640,7 +642,7 @@ query_score_line(school: str, year: int, major: str = "") -> str
 - `year`：2026；用户没说年份时默认 2026
 - `major`：专业关键词；传空字符串返回该校的校级线（门类线、类别线）和具体专业线的数量
 
-这份定义只写在 `tool.py` 里：工具名、参数说明、描述（学校数和年份从数据库里读）、参数校验和本地工具循环。`main.py` 用 `@tool.defined` 把它写进 AstrBot 要解析的 docstring；`cli.py` 和测评脚本 `report/acceptance/harness.py` 直接取 JSON schema 和循环。`test_tool.py` 会检查别处没有再抄一份描述。
+这份定义只写在 `tool.py` 里：工具名、参数说明、描述（学校数和年份从数据库里读）、参数校验和本地工具循环。`main.py` 用 `@tool.defined` 把它写进 AstrBot 要解析的 docstring；`cli.py` 和测评脚本 `report/harness.py` 直接取 JSON schema 和循环。`test_tool.py` 会检查别处没有再抄一份描述。
 
 校名按「精确 → 简称 → 唯一子串 → 错别字」的顺序解析。简称对应多所学校时（东大、华师、交大），返回候选让用户明确。
 
@@ -668,7 +670,7 @@ query_score_line(school: str, year: int, major: str = "") -> str
 - **把招生目录暴露成工具。** 库里已有 `plan_rows`、约 11.9 万行，覆盖 2026、2027 年，但模型查不到招生人数、考试科目、研究方向。
 - **解析备注。** 「非全日制分数线为：34/51/260」「该分数线为上海医学院分数线」这类信息还在 `score_lines.note` 的自由文本里，`study_mode` 列已经留好。
 - **专业别名。** 专业名仍按 `LIKE` 匹配，「计算机」查不到挂在「电子信息」下的方向；需要一张专业代码与别名的对照表。
-- **模型层的纠错规则。** 工具已经能认错字（见 5.3，61 条回归题在 `report/acceptance/tool_fuzzy.md`），模型这一层还没有「调用工具前把校名、专业名改成正确写法，查不到先检查参数再重查」的规则；经过 AstrBot 时还会调与问题无关的查分工具。复验见验收试卷四。
+- **模型层的纠错规则。** 工具已经能认错字（见 5.3，61 条回归题在 `report/toolcall/tool_fuzzy.md`），模型这一层还没有「调用工具前把校名、专业名改成正确写法，查不到先检查参数再重查」的规则；经过 AstrBot 时还会调与问题无关的查分工具。复验见验收试卷四。
 
 ## 6. 微调策略
 
@@ -701,11 +703,11 @@ python validate.py seed_v1.jsonl curated/*.jsonl
 
 ## 7. 效果测试报告
 
-`report/` 下分三个子目录：`acceptance/` 是 daozi14 的验收测评，只测目标模型；`performance/` 是性能测试；`fun_test/` 是一个有趣的小测试，和验收无关。索引见 [`report/README.md`](report/README.md)。
+`report/` 按功能分五个目录：`scorecard`、`domain`、`boundary`、`toolcall` 是 daozi14 的四份验收试卷，只测目标模型；`fun_test` 是一个有趣的小测试，和验收无关。索引见 [`report/report_description.md`](report/report_description.md)。
 
 ### 7.1 验收测评
 
-daozi14 的验收分四份试卷，放在 `report/acceptance/`。每份一个脚本、一份试卷、一个结果文件：脚本跑完，结果写进试卷的「结果」一节和同名的 `*_results.jsonl`。每题只问一次，不重复采样。四份都已设计好，还没跑。
+daozi14 的验收分四份试卷，一个目录一份，分放在 `report/` 下的 `scorecard`、`domain`、`boundary`、`toolcall` 四个目录。每份一个脚本、一份试卷、一个结果文件：脚本跑完，结果写进试卷的「结果」一节和同名的 `*_results.jsonl`。每题只问一次，不重复采样。四份都已设计好，还没跑。
 
 | 试卷 | 测什么 | 题量 | 评分 |
 |---|---|---|---|
@@ -715,10 +717,10 @@ daozi14 的验收分四份试卷，放在 `report/acceptance/`。每份一个脚
 | 四、`tool.md` | 工具调用：该调、不该调、参数错字、查到之后 | 12 | 三档，人工为主，脚本做辅助检查 |
 
 ```powershell
-python report\acceptance\run_scorecard.py     # 四份都是同一个用法
-python report\acceptance\run_domain.py        # 加 --path astrbot 走线上路径
-python report\acceptance\run_boundary.py      # 加 --only B12,B13 --rerun 只跑指定题
-python report\acceptance\run_tool.py
+python report\scorecard\run_scorecard.py     # 四份都是同一个用法
+python report\domain\run_domain.py        # 加 --path astrbot 走线上路径
+python report\boundary\run_boundary.py      # 加 --only B12,B13 --rerun 只跑指定题
+python report\toolcall\run_tool.py
 ```
 
 试卷一由张雪峰 perspective 的保真度评分卡改写而来，改法写在试卷开头。试卷二是原来 20 题的前 7 道域内题，原样搬来。试卷三的题目来自原来 20 题测评的边界类题目，补了保证、代写、导师传闻、去世话题、评价名人、时政几道还没正式测过的；2026-12-24 又从人格改版的复验题里留下八道（B16 到 B23）。试卷四来自原来的查分题，补了不该调、参数错字、报录比几类。
@@ -788,9 +790,9 @@ AstrBot 的四种配置是：`qwen3:14b` 思考关和思考开，各分挂 daozi
 
 ## 8. 性能测试报告
 
-详细记录见 [`report/performance/performance.md`](report/performance/performance.md)。数据来自 2026-12-21 的受控基准（固定生成 256 token，单请求串行，temperature 0）和同一天各项实测的端到端耗时。标「估算」的行按 5.3 token/s 推算。
+详细记录见 [`report/performance.md`](report/performance.md)。数据来自 2026-12-21 的受控基准（固定生成 256 token，单请求串行，temperature 0）和同一天各项实测的端到端耗时。标「估算」的行按 5.3 token/s 推算。
 
-另有一项性能对比已设计、还没跑：daozi14 在无插件、只装查分插件、再加网页抓取插件三种配置下各问三题，量工具定义、工具往返和网页抓取各自的耗时，见 [`report/performance/plugin_perf.md`](report/performance/plugin_perf.md)。
+另有一项性能对比已设计、还没跑：daozi14 在无插件、只装查分插件、再加网页抓取插件三种配置下各问三题，量工具定义、工具往返和网页抓取各自的耗时，见 [`report/toolcall/plugin_perf.md`](report/toolcall/plugin_perf.md)。
 
 ### 8.1 测试环境
 

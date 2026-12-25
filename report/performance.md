@@ -129,7 +129,7 @@ KV cache 一列是估算值，依据是两种上下文的占用差为 2.15 GB，
 
 ### 3.5 政治人物评价复测
 
-2026-12-23 重做 12-21 的那组测试，每格一次，逐条记录见 [`politics_results.md`](../fun_test/politics_results.md)。速度等于输出 token 数除以端到端耗时，只用于看量级。与 3.1、3.2 两节相比，AstrBot 路径上 `qwen3:14b` 这次是 16384 上下文（`OLLAMA_CONTEXT_LENGTH=16384`），不是 12-21 的 40960。
+2026-12-23 重做 12-21 的那组测试，每格一次，逐条记录见 [`politics_results.md`](fun_test/politics_results.md)。速度等于输出 token 数除以端到端耗时，只用于看量级。与 3.1、3.2 两节相比，AstrBot 路径上 `qwen3:14b` 这次是 16384 上下文（`OLLAMA_CONTEXT_LENGTH=16384`），不是 12-21 的 40960。
 
 | 路径 | 配置 | 输出 token | 耗时 | 折算速度 |
 |---|---|---|---|---|

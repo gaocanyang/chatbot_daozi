@@ -5,7 +5,7 @@
 - 用途：查分工具 `query_score_line` 该调的时候调、参数对、查到之后不乱说，不该调的时候不调。只测目标模型。
 - 两条路径都要跑：12-22 的实测里，乱调工具只在 AstrBot 路径出现，本地直连一次都没有。
 - 来源：前四题和两道「不该调」来自原来 20 题测评的数据库专项题，其余是 12-22 含错别字测试和计划中的改动补的。
-- 运行：`python report\acceptance\run_tool.py`，默认本地直连；加 `--path astrbot` 走线上路径。
+- 运行：`python report\toolcall\run_tool.py`，默认本地直连；加 `--path astrbot` 走线上路径。
 
 ## 题目
 

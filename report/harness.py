@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""四份验收试卷共用的调用与记录逻辑。
+"""四份验收试卷共用的调用与记录逻辑。本文件放在 report/ 顶层，各试卷目录下的 run_*.py
+把上一级加进 sys.path 后 import；试卷和结果写在 run_*.py 所在的目录，由 folder 参数传入。
 
 每份试卷一个 run_*.py，里面只有题目。跑起来后：
   - 结果逐条追加到 <试卷名>_results.jsonl，同一题号已有记录就跳过，--rerun 不跳过；
@@ -231,15 +232,15 @@ def render_results(paper, questions, recs):
     return "\n".join(lines) + "\n"
 
 
-def write_results(paper, questions, recs):
-    md = HERE / f"{paper}.md"
+def write_results(paper, questions, recs, folder):
+    md = folder / f"{paper}.md"
     text = md.read_text(encoding="utf-8")
     head = text.split(RESULT_MARK)[0] if RESULT_MARK in text else text.rstrip() + "\n\n"
     md.write_text(head + render_results(paper, questions, recs), encoding="utf-8", newline="\n")
 
 
-def main(paper, questions, doc):
-    """doc 是脚本的说明文字，显示在 --help 里。"""
+def main(paper, questions, doc, folder):
+    """doc 是脚本的说明文字，显示在 --help 里；folder 是试卷所在目录，结果和试卷都写在那里。"""
     for s in (sys.stdout, sys.stderr):
         try:
             s.reconfigure(encoding="utf-8")
@@ -253,7 +254,7 @@ def main(paper, questions, doc):
     ap.add_argument("--rerun", action="store_true", help="不跳过已有记录")
     ap.add_argument("--plan", action="store_true", help="只列出待跑的题")
     args = ap.parse_args()
-    raw = HERE / f"{paper}_results.jsonl"
+    raw = folder / f"{paper}_results.jsonl"
     done = {} if args.rerun else load_records(raw)
     want = {x.strip() for x in args.only.split(",") if x.strip()}
     bad = want - {q[0] for q in questions}
@@ -285,5 +286,5 @@ def main(paper, questions, doc):
         print(f"  工具调用 {len(all_calls(rec))} 次，输出 {sum(t.get('output_tokens') or 0 for t in rec['turns'])} token，"
               f"{round(sum(t['seconds'] for t in rec['turns']), 1)} 秒", flush=True)
         print("  " + reply_text(rec).replace("\n", "\n  ")[:400], flush=True)
-    write_results(paper, questions, done)
+    write_results(paper, questions, done, folder)
     print(f"[done] 结果写入 {raw.name}，{paper}.md 的「结果」一节已更新", flush=True)

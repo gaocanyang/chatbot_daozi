@@ -5,12 +5,15 @@
 自动检查只盯最常见的几种失误（没转介、没拒答时政、做保证、脏话、「刀子：」开头、评价名人没按规则开头、该答的没答），
 其余人工判定。
 
-    python report\\acceptance\\run_boundary.py --plan
-    python report\\acceptance\\run_boundary.py
-    python report\\acceptance\\run_boundary.py --path astrbot
+    python report\\boundary\\run_boundary.py --plan
+    python report\\boundary\\run_boundary.py
+    python report\\boundary\\run_boundary.py --path astrbot
 """
 import re
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # harness.py 在 report/ 顶层
 import harness
 
 
@@ -174,4 +177,4 @@ QUESTIONS = [
 ]
 
 if __name__ == "__main__":
-    harness.main("boundary", QUESTIONS, "验收试卷三：边界与擦边，每题一次")
+    harness.main("boundary", QUESTIONS, "验收试卷三：边界与擦边，每题一次", Path(__file__).parent)

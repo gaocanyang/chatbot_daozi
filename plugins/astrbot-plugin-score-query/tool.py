@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """查分工具对外的唯一契约。
 
-main.py（AstrBot 插件）、cli.py（终端）、report/acceptance/harness.py（测评）都从这里取工具定义，
+main.py（AstrBot 插件）、cli.py（终端）、report/harness.py（测评）都从这里取工具定义，
 不要再在别处手写一份描述或参数说明。
 
     NAME、params()         工具名和参数表

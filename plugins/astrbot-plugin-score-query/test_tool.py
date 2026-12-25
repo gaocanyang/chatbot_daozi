@@ -106,7 +106,7 @@ class SingleSourceTest(unittest.TestCase):
         self.assertIn("tool.tools()", cli)
         self.assertNotIn("def run_turn", cli)
         self.assertNotIn('"type": "function"', cli)
-        harness = (REPO / "report" / "acceptance" / "harness.py").read_text(encoding="utf-8")
+        harness = (REPO / "report" / "harness.py").read_text(encoding="utf-8")
         self.assertIn("score_tool.run_turn(", harness)
         self.assertIn("score_tool.tools()", harness)
         self.assertNotIn('"type": "function"', harness)

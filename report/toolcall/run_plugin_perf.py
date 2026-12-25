@@ -10,9 +10,9 @@
 AstrBot 内置插件是保留插件，停不掉，三种配置里都在，属于基线。
 结果逐条追加到 plugin_perf_results.jsonl，plugin_perf.md 的「## 结果」一节由脚本重新生成。
 
-    python report\\performance\\run_plugin_perf.py --plan
-    python report\\performance\\run_plugin_perf.py                 # 全部 9 格，约 5 分钟
-    python report\\performance\\run_plugin_perf.py --configs N0,N1 --rerun
+    python report\\toolcall\\run_plugin_perf.py --plan
+    python report\\toolcall\\run_plugin_perf.py                 # 全部 9 格，约 5 分钟
+    python report\\toolcall\\run_plugin_perf.py --configs N0,N1 --rerun
 """
 import argparse
 import base64

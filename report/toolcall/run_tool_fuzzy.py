@@ -6,8 +6,8 @@
 题库、规则和期望见同目录的 tool_fuzzy.md。结果写进 tool_fuzzy_results.jsonl，
 tool_fuzzy.md 的「## 结果」一节由脚本重新生成。
 
-    python report\\acceptance\\run_tool_fuzzy.py --plan
-    python report\\acceptance\\run_tool_fuzzy.py            # 全部跑，重跑总是覆盖结果
+    python report\\toolcall\\run_tool_fuzzy.py --plan
+    python report\\toolcall\\run_tool_fuzzy.py            # 全部跑，重跑总是覆盖结果
 """
 import importlib.util
 import json

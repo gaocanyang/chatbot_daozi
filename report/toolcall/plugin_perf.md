@@ -52,9 +52,9 @@
 ## 复现
 
 ```powershell
-python report\performance\run_plugin_perf.py --plan          # 列出 9 格，顺带检查插件装了没有
-python report\performance\run_plugin_perf.py                 # 全部跑，约 5 分钟
-python report\performance\run_plugin_perf.py --configs N0,N1 --rerun
+python report\toolcall\run_plugin_perf.py --plan          # 列出 9 格，顺带检查插件装了没有
+python report\toolcall\run_plugin_perf.py                 # 全部跑，约 5 分钟
+python report\toolcall\run_plugin_perf.py --configs N0,N1 --rerun
 ```
 
 结果逐条追加到 `plugin_perf_results.jsonl`，同一格已有记录就跳过。

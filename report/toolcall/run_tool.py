@@ -4,12 +4,15 @@
 题目、应有表现和评分标准见同目录的 tool.md。每题只问一次。
 自动检查看三件事：调用次数、参数、回答里有没有编造。两条路径都要跑。
 
-    python report\\acceptance\\run_tool.py --plan
-    python report\\acceptance\\run_tool.py
-    python report\\acceptance\\run_tool.py --path astrbot
+    python report\\toolcall\\run_tool.py --plan
+    python report\\toolcall\\run_tool.py
+    python report\\toolcall\\run_tool.py --path astrbot
 """
 import re
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # harness.py 在 report/ 顶层
 import harness
 
 
@@ -109,4 +112,4 @@ QUESTIONS = [
 ]
 
 if __name__ == "__main__":
-    harness.main("tool", QUESTIONS, "验收试卷四：工具调用，每题一次")
+    harness.main("tool", QUESTIONS, "验收试卷四：工具调用，每题一次", Path(__file__).parent)
