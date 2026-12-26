@@ -100,12 +100,28 @@ def _mapped(table, v, where, col):
 
 
 def _flag(v):
-    """0/1 以外的一律当作未知。"""
+    """上游用 1 表示是、2 表示否，从不用 0。转成 1 / 0；缺值才是 None。"""
     try:
         v = int(v)
     except (TypeError, ValueError):
         return None
-    return v if v in (0, 1) else None
+    if v in (0, 1):
+        return v
+    return 0 if v == 2 else None
+
+
+def _tier(row):
+    """办学层次，只存最高的一档：4 = 985；3 = 211（非 985）；2 = 双一流（非 211）；1 = 都不是。
+
+    三个标记层层包含，分开存既冗余又容易互相矛盾（名录里就有 211 标了、双一流没标的记录）。
+    """
+    if row.get("is_985") == 1:
+        return 4
+    if row.get("is_211") == 1:
+        return 3
+    if row.get("is_double_first_class") == 1:
+        return 2
+    return 1 if any(row.get(k) is not None for k in ("is_985", "is_211", "is_double_first_class")) else None
 
 
 def fetch_catalog():
@@ -169,13 +185,13 @@ def load_aliases():
 
 
 def load_overseas():
-    """[(校名, [简称], 英文名, 国家或地区, QS 名次)]。"""
+    """[(校名, [简称], 英文名, 国家或地区)]。QS 名次只留在文件里说明来源，不入库。"""
     with OVERSEAS.open(encoding="utf-8", newline="") as f:
         lines = [line for line in f if not line.startswith("#")]
     rows = []
     for rec in csv.DictReader(lines, delimiter="\t", fieldnames=("name", "aliases", "name_en", "region", "qs_rank")):
         rows.append((rec["name"].strip(), [a.strip() for a in rec["aliases"].split("/") if a.strip()],
-                     rec["name_en"].strip(), rec["region"].strip(), int(rec["qs_rank"]) if rec["qs_rank"].strip() else None))
+                     rec["name_en"].strip(), rec["region"].strip()))
     return rows
 
 
@@ -328,29 +344,27 @@ def build(out, root=HERE, refresh_catalog=False, log=print):
         with con:
             for row in catalog:
                 row.setdefault("is_overseas", 0)        # kaoyan.cn 名录里的学校先按内地处理，港澳院校下一步改回来
-                row.setdefault("qs_rank", None)
+                row["tier"] = _tier(row)
             con.executemany(
-                "INSERT INTO schools (name, kaoyan_sid, province, school_type, is_985, is_211,"
-                " is_double_first_class, is_self_line, is_overseas, qs_rank) VALUES (:name, :kaoyan_sid,"
-                " :province, :school_type, :is_985, :is_211, :is_double_first_class, :is_self_line,"
-                " :is_overseas, :qs_rank)", catalog)
+                "INSERT INTO schools (name, kaoyan_sid, province, school_type, is_self_line, is_overseas, tier)"
+                " VALUES (:name, :kaoyan_sid, :province, :school_type, :is_self_line, :is_overseas, :tier)", catalog)
             id_by_sid = dict(con.execute("SELECT kaoyan_sid, school_id FROM schools"))
             id_by_name = dict(con.execute("SELECT name, school_id FROM schools"))
             ids = {}
             for folder in folders:
                 ids[folder.name] = _load_school(con, folder, id_by_sid, id_by_name, log, stats, expect)
-            for name, short_names, name_en, region, rank in overseas:
+            for name, short_names, name_en, region in overseas:
                 hit = con.execute("SELECT school_id, abbr FROM schools WHERE name=?", (name,)).fetchone()
                 if hit and hit[1] is not None:
                     log(f"  [!] {OVERSEAS.name}: 「{name}」和有数据的院校重名，没有并入")
                     continue
                 if hit:      # 名录里已经有这所学校（如港澳高校），只补上境外标记
                     school_id = hit[0]
-                    con.execute("UPDATE schools SET is_overseas=1, qs_rank=?, province=coalesce(province, ?)"
-                                " WHERE school_id=?", (rank, region, school_id))
+                    con.execute("UPDATE schools SET is_overseas=1, tier=NULL, province=coalesce(province, ?)"
+                                " WHERE school_id=?", (region, school_id))
                 else:
-                    school_id = con.execute("INSERT INTO schools (name, province, is_overseas, qs_rank)"
-                                            " VALUES (?, ?, 1, ?)", (name, region, rank)).lastrowid
+                    school_id = con.execute("INSERT INTO schools (name, province, is_overseas)"
+                                            " VALUES (?, ?, 1)", (name, region)).lastrowid
                 for alias, kind in [(name_en, "english")] + [(a, "common") for a in short_names]:
                     if alias and alias != name:
                         con.execute("INSERT OR IGNORE INTO school_aliases (school_id, alias, alias_kind)"

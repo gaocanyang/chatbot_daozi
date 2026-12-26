@@ -48,8 +48,8 @@ CATALOG = [
      "is_985": 0, "is_211": 0, "is_double_first_class": 0, "is_self_line": 0},
 ]
 ALIASES = [("TEST", "测大", "common", None)]
-OVERSEAS = [("哈佛大学", ["哈佛"], "Harvard University", "美国", 5),      # 名录里没有的新学校
-            ("别处大学", [], "Elsewhere University", "月亮", 9)]        # 名录里已有，只补境外标记
+OVERSEAS = [("哈佛大学", ["哈佛"], "Harvard University", "美国"),      # 名录里没有的新学校
+            ("别处大学", [], "Elsewhere University", "月亮")]        # 名录里已有，只补境外标记
 FULL_MD = SCORE_MD + "\n" + PLAN_MD
 YEAR_2026 = """## 2026 分数线
 | 学院 | 专业 | 代码 | 学位 | 总分 | 政治 | 英语 | 业务课1 | 业务课2 | 备注 | 研究方向 | 学院ID | 行ID |
@@ -113,17 +113,17 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(rows["plan"], ("2026-11-26", 2, "https://www.kaoyan.cn/school/999/plan"))
 
     def test_schools_and_aliases(self):
-        self.assertEqual(self.q("SELECT name, abbr, province, is_985, is_self_line FROM schools"
-                                " WHERE abbr='TEST'"), [("测试大学", "TEST", "测试省", 1, None)])
+        self.assertEqual(self.q("SELECT name, abbr, province, tier, is_self_line FROM schools"
+                                " WHERE abbr='TEST'"), [("测试大学", "TEST", "测试省", 4, None)])
         self.assertEqual(self.q("SELECT name, abbr FROM schools WHERE abbr IS NULL ORDER BY name"),
                          [("别处大学", None), ("哈佛大学", None)])   # ORDER BY name 按码位排
         self.assertEqual(self.q("SELECT alias, alias_kind FROM school_aliases WHERE alias = '测大'"),
                          [("测大", "common")])
 
     def test_overseas_schools_are_merged(self):
-        rows = {r[0]: r[1:] for r in self.q("SELECT name, is_overseas, qs_rank, province, abbr FROM schools"
+        rows = {r[0]: r[1:] for r in self.q("SELECT name, is_overseas, tier, province, abbr FROM schools"
                                             " WHERE is_overseas = 1")}
-        self.assertEqual(rows, {"哈佛大学": (1, 5, "美国", None), "别处大学": (1, 9, "别处省", None)})
+        self.assertEqual(rows, {"哈佛大学": (1, None, "美国", None), "别处大学": (1, None, "别处省", None)})   # 境外院校没有办学层次
         self.assertEqual(self.q("SELECT alias, alias_kind FROM school_aliases ORDER BY alias"),
                          [("Elsewhere University", "english"), ("Harvard University", "english"),
                           ("哈佛", "common"), ("测大", "common")])
@@ -144,6 +144,18 @@ class BuildTest(unittest.TestCase):
                     build_db.build(self.out, self.root, log=lambda *_: None)
                 self.assertEqual(self.out.read_bytes(), before)
                 self.assertFalse((self.root / "manual.db.tmp").exists())
+
+
+class TierTest(unittest.TestCase):
+    def test_upstream_flags(self):
+        # 上游用 1 表示是、2 表示否，从不用 0
+        self.assertEqual([build_db._flag(v) for v in (1, "1", 2, "2", 0, "", None, 3)],
+                         [1, 1, 0, 0, 0, None, None, None])
+
+    def test_only_the_highest_level_is_kept(self):
+        f = lambda a, b, c: build_db._tier({"is_985": a, "is_211": b, "is_double_first_class": c})
+        self.assertEqual([f(1, 1, 1), f(0, 1, 1), f(0, 1, 0), f(0, 0, 1), f(0, 0, 0), f(None, None, None)],
+                         [4, 3, 3, 2, 1, None])
 
 
 class DropYearTest(unittest.TestCase):
@@ -216,6 +228,15 @@ class RealDataTest(unittest.TestCase):
         self.assertEqual(usable, 0)                     # 没有任何一所和有数据的内地院校重名
         self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE name IN ('牛津大学', '东京大学',"
                                   " '哈佛大学', '香港大学') AND is_overseas = 1"), 4)
+
+    def test_tiers(self):
+        # 985 都是 211，211 都是双一流；自划线院校都是 985；境外院校没有办学层次
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE abbr IS NOT NULL AND tier IS NULL"), 0)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE is_overseas = 1 AND tier IS NOT NULL"), 0)
+        self.assertEqual(self.one("SELECT COUNT(*) FROM schools WHERE is_self_line = 1 AND tier != 4"), 0)
+        self.assertEqual(self.q("SELECT tier, COUNT(*) FROM schools WHERE abbr IS NOT NULL AND tier IS NOT NULL"
+                                " GROUP BY tier ORDER BY tier DESC"),
+                         [(4, 38), (3, 77), (2, 32), (1, 18)])
 
     def test_integrity(self):
         self.assertEqual(self.q("PRAGMA integrity_check"), [("ok",)])

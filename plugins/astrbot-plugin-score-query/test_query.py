@@ -135,12 +135,12 @@ class ResolveRuleTest(unittest.TestCase):
         self.con = sqlite3.connect(":memory:")
         self.con.executescript(
             "CREATE TABLE schools (school_id INTEGER PRIMARY KEY, name TEXT, abbr TEXT,"
-            " is_overseas INTEGER, province TEXT);"
+            " is_overseas INTEGER, province TEXT, tier INTEGER);"
             "CREATE TABLE school_aliases (alias_id INTEGER PRIMARY KEY, school_id INTEGER,"
             " alias TEXT, priority INTEGER);")
-        self.con.executemany("INSERT INTO schools VALUES (?, ?, ?, ?, ?)", [
-            (1, "南京理工大学", "NJUST", 0, "江苏"), (2, "南洋理工大学", None, 1, "新加坡"),
-            (3, "牛津大学", None, 1, "英国"), (4, "天津大学", "TJU", 0, "天津")])
+        self.con.executemany("INSERT INTO schools VALUES (?, ?, ?, ?, ?, ?)", [
+            (1, "南京理工大学", "NJUST", 0, "江苏", 3), (2, "南洋理工大学", None, 1, "新加坡", None),
+            (3, "牛津大学", None, 1, "英国", None), (4, "天津大学", "TJU", 0, "天津", 4)])
 
     def tearDown(self):
         self.con.close()
@@ -154,7 +154,7 @@ class ResolveRuleTest(unittest.TestCase):
         self.assertEqual((school.name, school.how, school.also), ("南京理工大学", "fuzzy", ("南洋理工大学",)))
 
     def test_an_uncovered_domestic_neighbour_makes_it_ambiguous(self):
-        self.con.execute("INSERT INTO schools VALUES (5, '沈阳理工大学', NULL, 0, '辽宁')")
+        self.con.execute("INSERT INTO schools VALUES (5, '沈阳理工大学', NULL, 0, '辽宁', 1)")
         school, cands = query.resolve_school(self.con, "南阳理工大学")
         self.assertIsNone(school)
         self.assertEqual(cands, ["南京理工大学", "沈阳理工大学" + query.UNCOVERED,
@@ -198,6 +198,14 @@ class QueryTest(unittest.TestCase):
         out = query.query_score_line("郑州大学", 2026, "")
         self.assertIn("具体专业的线", out)
         self.assertIn("传专业关键词", out)
+
+    def test_tier_is_reported(self):
+        out = query.query_score_line("复旦", 2026, "金融")
+        self.assertIn("（办学层次：985）", out)
+        out = query.query_score_line("霍格沃茨大学", 2026, "计算机")
+        self.assertIn("165 所高校（985 38 所、211 77 所、双一流 32 所、双非 18 所）", out)   # 数字从库里数，不写死
+        school, cands = query.resolve_school(con, "湖北大学")      # 名录里有、本库没数据的内地院校也带层次
+        self.assertEqual((school.tier, school.abbr), (1, None))
 
     def test_directions_are_listed(self):
         out = query.query_score_line("安徽大学", 2026, "统计学")   # 数理统计、经济统计两个方向两条线

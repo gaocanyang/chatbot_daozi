@@ -18,12 +18,9 @@ CREATE TABLE schools (
     pinyin                TEXT,                                           -- 全称的全拼小写，预留给模糊匹配
     province              TEXT,                                           -- 省/直辖市；境外院校为国家或地区
     school_type           TEXT,                                           -- 院校类型：综合类、理工类、师范类…
-    is_985                INTEGER CHECK (is_985 IN (0, 1)),               -- 是否 985；NULL 表示未知
-    is_211                INTEGER CHECK (is_211 IN (0, 1)),               -- 是否 211
-    is_double_first_class INTEGER CHECK (is_double_first_class IN (0, 1)),   -- 是否双一流
+    tier                  INTEGER CHECK (tier BETWEEN 1 AND 4),           -- 办学层次，只存最高的一档：4 = 985；3 = 211（非 985）；2 = 双一流（非 211）；1 = 都不是（俗称双非）；查不到层次或境外院校为空
     is_self_line          INTEGER CHECK (is_self_line IN (0, 1)),         -- 是否自主划线院校
-    is_overseas           INTEGER CHECK (is_overseas IN (0, 1)),         -- 是否境外院校；这类学校不参加内地考研统考
-    qs_rank               INTEGER                                         -- QS 2027 世界排名，只用于排序和筛选
+    is_overseas           INTEGER CHECK (is_overseas IN (0, 1))          -- 是否境外院校；这类学校不参加内地考研统考
 );
 
 CREATE TABLE school_aliases (

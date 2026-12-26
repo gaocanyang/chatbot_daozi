@@ -1,7 +1,7 @@
 # 境外院校名录：QS 2027 世界大学排名前 500 名里的全部非内地院校，加上港澳台全部入榜院校。
 # 来源：名次、英文名、国家取自 QS 官网；中文名以迁木网的榜单为主、新东方的榜单为辅，两种写法都常见的收作简称；对不上的由人工补。
 # 用途：查分工具遇到这些学校时回答“境外院校不参加内地考研统考”，而不是“未收录”。由 build_db.py 并入 schools 表，is_overseas = 1。
-# 列：name	aliases	name_en	region	qs_rank；多个简称用 / 分隔
+# 列：name	aliases	name_en	region	qs_rank；多个简称用 / 分开。qs_rank 是 QS 名次，只说明来源，不入库
 麻省理工学院	MIT	Massachusetts Institute of Technology	美国	1
 帝国理工学院	伦敦帝国学院/帝国理工	Imperial College London	英国	2
 斯坦福大学	斯坦福	Stanford University	美国	3
