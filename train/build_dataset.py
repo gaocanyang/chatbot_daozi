@@ -2,8 +2,8 @@
 r"""合成最终 SFT 数据集: {"messages": [system, user, assistant]}。
 
 用法示例:
-  python build_dataset.py                          # seed + curated 全部来源
-  python build_dataset.py --source seed_v1.jsonl   # 只用种子
+  python build_dataset.py                          # zxf + synth + curated 全部来源
+  python build_dataset.py --source synth_v1.jsonl  # 只用其中一份
   python build_dataset.py --system-file short.txt  # 换短人格时用
   python build_dataset.py --db 别处\data_v4.db     # AstrBot 运行目录不在仓库里时
 
@@ -82,8 +82,9 @@ def load_sources(patterns):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", nargs="+",
-                    default=["seed_v1.jsonl", "zxf_v1.jsonl", "synth_v1.jsonl", "curated/**/*.jsonl"],
-                    help="相对本目录的 glob 模式; 按顺序去重, 排在前面的优先")
+                    default=["zxf_v1.jsonl", "synth_v1.jsonl", "curated/**/*.jsonl"],
+                    help="相对本目录的 glob 模式; 按顺序去重, 排在前面的优先。"
+                         "seed_v1.jsonl 是验收试卷的题目, 不要放进训练来源")
     ap.add_argument("--out", default="sft_v1.jsonl")
     ap.add_argument("--system", default="db", choices=["db", "modelfile"])
     ap.add_argument("--system-file", default=None, help="从文件读 system, 优先级最高")
@@ -102,7 +103,7 @@ def main():
 
     samples, skipped, files = load_sources(args.source)
 
-    # 按问题去重(种子优先)
+    # 按问题去重(排在前面的来源优先)
     seen_q, deduped = set(), []
     for d in samples:
         key = d["user"].strip()
