@@ -82,8 +82,8 @@ def load_sources(patterns):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", nargs="+",
-                    default=["seed_v1.jsonl", "curated/**/*.jsonl"],
-                    help="相对本目录的 glob 模式")
+                    default=["seed_v1.jsonl", "zxf_v1.jsonl", "synth_v1.jsonl", "curated/**/*.jsonl"],
+                    help="相对本目录的 glob 模式; 按顺序去重, 排在前面的优先")
     ap.add_argument("--out", default="sft_v1.jsonl")
     ap.add_argument("--system", default="db", choices=["db", "modelfile"])
     ap.add_argument("--system-file", default=None, help="从文件读 system, 优先级最高")

@@ -28,3 +28,7 @@ database/manual.db
 # ---- QLoRA 阶段：工具、虚拟环境和中间产物体积大，不进仓库 ----
 train/tools/
 train/work/
+
+# ---- 张雪峰视频语料：采集和转写脚本、访客 cookie、音频、转写稿，不进仓库 ----
+# 进仓库的只有改写后的问答：train/zxf_v1.jsonl、train/synth_v1.jsonl
+train/corpus/
