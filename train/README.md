@@ -16,7 +16,9 @@ train/
 ├── curated/                         # 人工筛选区（放行/否决后的数据）
 ├── build_dataset.py                 # 合成最终训练集 sft_v1.jsonl
 ├── validate.py                      # 质量检查
-└── sft_v1.jsonl                     # 最终产物: messages 格式，喂给 LLaMA-Factory/unsloth
+├── train_unsloth.py                 # 云端训练脚本：unsloth QLoRA，产物是标准 PEFT 适配器
+├── deploy/                          # 适配器 → GGUF → 合并 → 导入 Ollama，见 deploy/README.md
+└── sft_v1.jsonl                     # 最终产物: messages 格式，喂给 train_unsloth.py
 ```
 
 ## 日常流程
@@ -64,8 +66,47 @@ train/
 
 - 种子 16 条不进训练集，理由见上面的「种子数据说明」
 - 2026-12-27 起 `sft_v1.jsonl` 是 `zxf_v1.jsonl` 13 条加 `synth_v1.jsonl` 102 条，共 115 条，其中补考点的 3 条待人工过目。离根目录 README 6.1 建议的 300 条还差一截，真实对话接着攒
-- 300–1000 条精选数据即可做第一版 QLoRA（unsloth，8G 显存可跑）
+- 300–1000 条精选数据即可做第一版 QLoRA（unsloth；14B 的 4-bit 权重就约 8.5 GB，要 24 GB 的卡，本机 8G 跑不了，按量租 AutoDL 4090 之类）
 - 质量 > 数量：500 条人工过目的比 5000 条自动生成的好
+
+## 云端训练（AutoDL 4090）
+
+`train_unsloth.py` 用 unsloth 做 QLoRA，产物是标准 PEFT 适配器目录，交给下一节的部署链路。
+整条流程半天以内，按量租卡的花费是个位数元。
+
+1. **开实例**：算力市场选 RTX 4090 24GB 整卡、按量计费；镜像选 PyTorch 2.7 或 2.8 + CUDA 12.x
+   + Python 3.11/3.12；数据盘默认 50GB 够用。创建后先关机，再用「无卡模式开机」装环境和下模型。
+2. **装环境、下模型**。缓存全部指到数据盘，系统盘只有 30GB：
+
+   ```bash
+   cat >> ~/.bashrc <<'EOF'
+   export HF_HOME=/root/autodl-tmp/hf
+   export MODELSCOPE_CACHE=/root/autodl-tmp/ms_cache
+   EOF
+   source ~/.bashrc
+   pip install --no-cache-dir unsloth unsloth_zoo modelscope
+   modelscope download --model Qwen/Qwen3-14B --local_dir /root/autodl-tmp/Qwen3-14B  # 约 28GB
+   git clone https://github.com/gaocanyang/chatbot_daozi.git /root/autodl-tmp/chatbot_daozi
+   ```
+
+   GitHub 拉不动就先 `source /etc/network_turbo`，或在 JupyterLab 里直接上传 `train/sft_v1.jsonl`
+   和 `train/train_unsloth.py`。
+3. **正常开机，先自检再训**：
+
+   ```bash
+   cd /root/autodl-tmp/chatbot_daozi
+   python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B --data train/sft_v1.jsonl        --out /root/autodl-tmp/outputs/v0 --check-only
+   nohup python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B        --data train/sft_v1.jsonl --out /root/autodl-tmp/outputs/v0        --smoke "普通家庭，双非大三，绩点3.2，想考研计算机，值不值？" > train.log 2>&1 &
+   tail -f train.log
+   ```
+
+   `--check-only` 核对三件事：样本里 assistant 段带 `<think>\n\n</think>\n\n` 前缀，和 Ollama
+   模板预填的一致；整条 token 数约 5,500–5,800，没有超过 `--max-len` 的警告；「掩码核对」里参与
+   loss 的 token 约等于 assistant 段的长度，而不是整条的 5,600。115 条共 24 个优化步，训练约
+   10–15 分钟；显存不够加 `--bs 1 --accum 16`。
+4. **下载、关机**：`outputs/v0/final` 和 `outputs/v0/ckpt/checkpoint-*`（每个 epoch 一份，各约
+   250MB）用 `scp -rP 端口 root@区域主机.autodl.com:/root/autodl-tmp/outputs/v0 .` 或 JupyterLab
+   下载。按量计费关机即停费，数据保留 15 天，训 v1 可以复用同一个实例。
 
 ## 部署训练好的模型
 
