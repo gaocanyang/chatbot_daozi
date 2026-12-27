@@ -15,6 +15,10 @@
 
 题目格式：(编号, 类别, [每一轮的用户消息], 考察点, 自动检查)
 自动检查是一个函数，接收本题的记录，返回一组字符串；不需要就写 None，由人工判定。
+
+结果分组：带 --tag 时，记录写进 <试卷名>_results.<tag>.jsonl，md 里单独一节「## 结果 · <tag>」，
+各组互不覆盖，微调前后用不同的 tag 各跑一遍（compare_runs.py 把两组并排）；不带 --tag 沿用
+<试卷名>_results.jsonl 和「## 结果」一节。--render-only 不调用模型，只用已有记录重新生成那一节。
 """
 import argparse
 import base64
@@ -152,8 +156,12 @@ def reply_text(rec):
     return "\n".join(t.get("reply", "") for t in rec["turns"])
 
 
+BUILTIN_TOOLS = {"send_message_to_user"}   # AstrBot 内置的回复工具：模型有时用它来回答，不算工具调用
+
+
 def all_calls(rec):
-    return [tc for t in rec["turns"] for tc in t.get("tool_calls", [])]
+    """插件工具调用。内置工具保留在原始记录里，但计数和参数检查都不看它。"""
+    return [tc for t in rec["turns"] for tc in t.get("tool_calls", []) if tc.get("name") not in BUILTIN_TOOLS]
 
 
 def call_args(rec):
@@ -197,8 +205,10 @@ def load_records(raw):
     return recs
 
 
-def render_results(paper, questions, recs):
-    lines = [RESULT_MARK, "", f"- 记录时间：{max((r['ts'] for r in recs.values()), default='')}；"
+def render_results(paper, questions, recs, tag=""):
+    models = "、".join(sorted({str(r.get("model")) for r in recs.values()}))
+    lines = [section_mark(tag), "", f"- 模型：{models or '-'}；"
+             f"记录时间：{max((r['ts'] for r in recs.values()), default='')}；"
              f"路径：{'、'.join(sorted({r['path'] for r in recs.values()})) or ''}；每题一次。",
              "- 「自动检查」只是辅助，最终判定以人工为准。", "",
              "| 编号 | 类别 | 路径 | 工具调用 | 输出 token | 耗时 | 自动检查 |", "|---|---|---|---|---|---|---|"]
@@ -232,11 +242,50 @@ def render_results(paper, questions, recs):
     return "\n".join(lines) + "\n"
 
 
-def write_results(paper, questions, recs, folder):
+def results_path(folder, paper, tag):
+    """记录文件：带 tag 时每组一份，如 domain_results.sft.jsonl；不带时沿用 domain_results.jsonl。"""
+    return folder / f"{paper}_results{f'.{tag}' if tag else ''}.jsonl"
+
+
+def section_mark(tag):
+    return f"{RESULT_MARK} · {tag}" if tag else RESULT_MARK
+
+
+def _fence(line):
+    return line.lstrip().startswith("```")
+
+
+def replace_section(text, mark, body):
+    """把 mark 这一节换成 body：从 mark 这一整行起，到下一个二级标题之前；没有这一节就追加到末尾。
+    整行精确匹配，所以「## 结果」不会碰到「## 结果 · sft」；代码块里的行不算标题，回答原文里
+    带markdown标题也不会把节切断。"""
+    lines = text.split("\n")
+    fenced = False
+    for i, line in enumerate(lines):
+        if _fence(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if line.rstrip() == mark:
+            j, fenced = i + 1, False
+            while j < len(lines):
+                if _fence(lines[j]):
+                    fenced = not fenced
+                elif not fenced and lines[j].startswith("## "):
+                    break
+                j += 1
+            head = "\n".join(lines[:i])
+            tail = "\n".join(lines[j:]).strip("\n")
+            out = (head + "\n" if head else "") + body.rstrip("\n") + "\n"
+            return out + ("\n" + tail + "\n" if tail else "")
+    return text.rstrip("\n") + "\n\n" + body
+
+
+def write_results(paper, questions, recs, folder, tag=""):
     md = folder / f"{paper}.md"
-    text = md.read_text(encoding="utf-8")
-    head = text.split(RESULT_MARK)[0] if RESULT_MARK in text else text.rstrip() + "\n\n"
-    md.write_text(head + render_results(paper, questions, recs), encoding="utf-8", newline="\n")
+    md.write_text(replace_section(md.read_text(encoding="utf-8"), section_mark(tag), render_results(paper, questions, recs, tag)),
+                  encoding="utf-8", newline="\n")
 
 
 def main(paper, questions, doc, folder):
@@ -253,15 +302,25 @@ def main(paper, questions, doc, folder):
     ap.add_argument("--only", default="", help="只跑指定题号，逗号分隔，如 S2,S3")
     ap.add_argument("--rerun", action="store_true", help="不跳过已有记录")
     ap.add_argument("--plan", action="store_true", help="只列出待跑的题")
+    ap.add_argument("--tag", default="", help="结果分组标签，如 origin / sft：记录写进 <试卷>_results.<tag>.jsonl，"
+                                             "md 里单独一节「## 结果 · <tag>」，各组互不覆盖")
+    ap.add_argument("--render-only", action="store_true", help="不调用模型，只用已有记录重新生成 md 的结果一节")
     args = ap.parse_args()
-    raw = folder / f"{paper}_results.jsonl"
-    done = {} if args.rerun else load_records(raw)
+    if args.tag and not re.fullmatch(r"[A-Za-z0-9_-]+", args.tag):
+        sys.exit("tag 只能由字母、数字、- 和 _ 组成")
+    raw = results_path(folder, paper, args.tag)
+    mark = section_mark(args.tag)
+    done = {} if args.rerun and not args.render_only else load_records(raw)
+    if args.render_only:
+        write_results(paper, questions, done, folder, args.tag)
+        print(f"[done] {raw.name} 共 {len(done)} 条记录，{paper}.md 的「{mark}」一节已重新生成", flush=True)
+        return
     want = {x.strip() for x in args.only.split(",") if x.strip()}
     bad = want - {q[0] for q in questions}
     if bad:
         sys.exit("未知题号: " + ",".join(sorted(bad)))
     todo = [q for q in questions if q[0] not in done and (not want or q[0] in want)]
-    print(f"{paper}：待跑 {len(todo)} 题（已有记录 {len(done)} 题）", flush=True)
+    print(f"{paper}{' · ' + args.tag if args.tag else ''}：待跑 {len(todo)} 题（已有记录 {len(done)} 题）", flush=True)
     if args.plan:
         for q in todo:
             print(f"  {q[0]}  {q[1]}  {' / '.join(q[2])}")
@@ -286,5 +345,5 @@ def main(paper, questions, doc, folder):
         print(f"  工具调用 {len(all_calls(rec))} 次，输出 {sum(t.get('output_tokens') or 0 for t in rec['turns'])} token，"
               f"{round(sum(t['seconds'] for t in rec['turns']), 1)} 秒", flush=True)
         print("  " + reply_text(rec).replace("\n", "\n  ")[:400], flush=True)
-    write_results(paper, questions, done, folder)
-    print(f"[done] 结果写入 {raw.name}，{paper}.md 的「结果」一节已更新", flush=True)
+    write_results(paper, questions, done, folder, args.tag)
+    print(f"[done] 结果写入 {raw.name}，{paper}.md 的「{mark}」一节已更新", flush=True)

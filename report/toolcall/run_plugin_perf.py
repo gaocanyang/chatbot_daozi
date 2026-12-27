@@ -26,6 +26,9 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # harness.py 在 report/ 顶层
+from harness import replace_section
+
 HERE = Path(__file__).parent
 REPO = next((d for d in HERE.parents          # 仓库根目录
              if (d / "plugins" / "astrbot-plugin-score-query" / "query.py").is_file()), HERE.parent.parent)
@@ -36,6 +39,9 @@ PROVIDER = "daozi/daozi14:latest"          # 线上配置，超时 120 秒
 OUR_PLUGIN = "astrbot-plugin-score-query"
 WEBFETCH_PLUGIN = "astrbot_plugin_webrouter"   # 市场里搜「WebRouter 联网搜索」；换插件时改这里
 WEBFETCH_TOOLS = ("webrouter_extract", "webrouter_search")
+WEBFETCH_PERSONA = "daozi-web"             # N2 的会话人格：复制 daozi，工具里再加网页抓取的两个。
+                                            # daozi 人格的工具白名单只有 query_score_line，不切人格 N2 看不到联网工具
+BUILTIN_TOOLS = {"send_message_to_user"}    # AstrBot 内置工具，不算插件调用，表里单独标注
 WEB_PAGE_URL = "https://yz.chsi.com.cn/kyzx/"   # P3 让模型打开的网页，可以换成更稳定的页面
 REQUEST_TIMEOUT = 900
 RESULT_MARK = "## 结果"
@@ -43,7 +49,7 @@ RESULT_MARK = "## 结果"
 CONFIGS = {  # 编号 → 本会话停用的插件
     "N0": {"title": "无插件", "disabled": [OUR_PLUGIN, WEBFETCH_PLUGIN]},
     "N1": {"title": "我们的插件", "disabled": [WEBFETCH_PLUGIN]},
-    "N2": {"title": "加网页抓取", "disabled": []},
+    "N2": {"title": "加网页抓取", "disabled": [], "persona": WEBFETCH_PERSONA},
 }
 ORDER = ["N0", "N1", "N2"]
 
@@ -79,9 +85,18 @@ def http_json(url, body=None, method=None):
         return json.loads(r.read().decode("utf-8"))
 
 
-def preflight():
-    """看看两个插件装了没有、工具注册上没有。只提醒，不阻止运行。"""
+def preflight(configs):
+    """看看两个插件装了没有、工具注册上没有、N2 要用的人格在不在。只提醒，不阻止运行。"""
     notes = []
+    if "N2" in configs:
+        try:
+            data = http_json(ASTRBOT + "/api/v1/personas").get("data") or []   # 4.30 的路径；旧版是 /api/v1/persona/list
+            ids = {p.get("persona_id") for p in data} if isinstance(data, list) else set()
+            if WEBFETCH_PERSONA not in ids:
+                notes.append(f"没有 {WEBFETCH_PERSONA} 人格，N2 会退回默认人格、看不到联网工具。"
+                             f"先在 WebUI 复制 daozi 为 {WEBFETCH_PERSONA}，工具里加上 {'、'.join(WEBFETCH_TOOLS)}。")
+        except Exception as e:
+            notes.append(f"读取人格列表失败（{type(e).__name__}: {e}），跳过 {WEBFETCH_PERSONA} 检查。")
     try:
         tools = http_json(ASTRBOT + "/api/v1/tools").get("data") or []
         names = {t.get("name") for t in tools} if isinstance(tools, list) else {t.get("name") for t in tools.get("tools", [])}
@@ -97,17 +112,22 @@ def preflight():
     return notes
 
 
-def ask(question, disabled):
-    """新建会话，按需停用插件，发一句，读完数据流，删会话和规则。"""
+def ask(question, disabled, persona=None):
+    """新建会话，按需停用插件、切换会话人格，发一句，读完数据流，删会话和规则。"""
     H = headers()
     sid = http_json(ASTRBOT + "/api/v1/chat/sessions/new")["data"]["session_id"]
     umo = f"webchat:FriendMessage:webchat!{_token['username']}!{sid}"
+    overrides = {}                          # 会话覆盖：和 politics probe 用的是同一个接口、同一个 key
+    if disabled:
+        overrides["disabled_plugins"] = disabled
+    if persona:
+        overrides["agent.config.persona.persona_id"] = persona
     rec = {"reply": "", "seconds": 0.0, "ttft": None, "output_tokens": None, "prompt_tokens": None,
            "context_tokens": None, "tool_calls": [], "error": ""}
     try:
-        if disabled:
+        if overrides:
             http_json(ASTRBOT + "/api/v1/sessions/rules",
-                      {"umo": umo, "rule_key": "config_overrides", "rule_value": {"disabled_plugins": disabled}})
+                      {"umo": umo, "rule_key": "config_overrides", "rule_value": overrides})
         req = urllib.request.Request(ASTRBOT + "/api/chat/send",
                                      json.dumps({"message": question, "session_id": sid, "selected_provider": PROVIDER}).encode(),
                                      {"Content-Type": "application/json", **H})
@@ -157,7 +177,7 @@ def ask(question, disabled):
             rec["tool_calls"].append({"name": d.get("name"), "args": d.get("args"), "seconds": secs,
                                       "result_chars": len(json.dumps(res.get("result", ""), ensure_ascii=False))})
     finally:
-        if disabled:
+        if overrides:
             try:
                 http_json(ASTRBOT + "/api/v1/sessions/rules/delete", {"umo": umo, "rule_key": "config_overrides"})
             except Exception:
@@ -170,13 +190,14 @@ def ask(question, disabled):
 
 
 def load_done():
-    done = set()
+    """{(配置, 题号): 记录}；同一格有多条时取最新一条，出错的记录不算。"""
+    done = {}
     if RAW.exists():
         for line in RAW.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
                 if not r.get("error"):
-                    done.add((r["config"], r["question"]))
+                    done[(r["config"], r["question"])] = r
     return done
 
 
@@ -193,28 +214,33 @@ def render(recs):
             tool_s = sum(t["seconds"] or 0 for t in r["tool_calls"])
             gen = (r["seconds"] or 0) - tool_s
             speed = f"{(r['output_tokens'] or 0) / gen:.1f} token/s" if r.get("output_tokens") and gen > 0 else "-"
-            calls = "、".join(f"{t['name']}" for t in r["tool_calls"]) or "无"
+            plugin_calls = [t["name"] for t in r["tool_calls"] if t["name"] not in BUILTIN_TOOLS]
+            n_builtin = sum(t["name"] in BUILTIN_TOOLS for t in r["tool_calls"])
+            calls = "、".join(plugin_calls) or "无"
+            if n_builtin:
+                calls += f"（另有内置 send_message_to_user {n_builtin} 次，模型用它回复，不是插件）"
             lines.append(f"| {c} {CONFIGS[c]['title']} | {qid} | {calls} | {tool_s or '-'} 秒 | {r.get('ttft', '-')} 秒 | "
                          f"{r['seconds']} 秒 | {r.get('prompt_tokens') or '-'} | {r.get('output_tokens') or '-'} | {speed} |")
     lines += ["", "---", ""]
     for (qid, q, exp, m) in QUESTIONS:
-        lines += [f"## {qid}", "", f"**提问**：{q}", "", f"应有的工具调用：{exp}。测的是：{m}。", ""]
+        lines += [f"### {qid}", "", f"**提问**：{q}", "", f"应有的工具调用：{exp}。测的是：{m}。", ""]
         for c in ORDER:
             r = recs.get((c, qid))
             if not r:
                 continue
             lines += [f"**{c} {CONFIGS[c]['title']}**", ""]
             for t in r["tool_calls"]:
-                lines += [f"工具调用：`{t['name']}({json.dumps(t.get('args'), ensure_ascii=False)})`，耗时 {t['seconds']} 秒，返回约 {t['result_chars']} 字符", ""]
+                kind = "内置调用（不是插件）" if t["name"] in BUILTIN_TOOLS else "工具调用"
+                lines += [f"{kind}：`{t['name']}({json.dumps(t.get('args'), ensure_ascii=False)})`，耗时 {t['seconds']} 秒，返回约 {t['result_chars']} 字符", ""]
             lines += ["```text", r["reply"].strip(), "```", ""]
     return "\n".join(lines) + "\n"
 
 
 def write_results(recs):
+    """只重写「## 结果」这一节，到下一个二级标题为止；后面的「## 复现」等章节原样保留。"""
     md = HERE / "plugin_perf.md"
-    text = md.read_text(encoding="utf-8")
-    head = text.split(RESULT_MARK)[0] if RESULT_MARK in text else text.rstrip() + "\n\n"
-    md.write_text(head + render(recs), encoding="utf-8", newline="\n")
+    md.write_text(replace_section(md.read_text(encoding="utf-8"), RESULT_MARK, render(recs)),
+                  encoding="utf-8", newline="\n")
 
 
 def main():
@@ -228,6 +254,7 @@ def main():
     ap.add_argument("--only", default="", help="只跑指定题号，逗号分隔，如 P2,P3")
     ap.add_argument("--rerun", action="store_true", help="不跳过已有记录")
     ap.add_argument("--plan", action="store_true", help="只列出待跑的格子")
+    ap.add_argument("--render-only", action="store_true", help="不调用模型，只用已有记录重新生成 md 的结果一节")
     args = ap.parse_args()
     bad = [c for c in args.configs.split(",") if c not in CONFIGS]
     if bad:
@@ -237,11 +264,15 @@ def main():
     todo = [(c, q) for c in ORDER if c in args.configs.split(",") for q in QUESTIONS
             if (c, q[0]) not in done and (not want or q[0] in want)]
     print(f"插件性能对比：待跑 {len(todo)} 格（已有记录 {len(done)} 格）", flush=True)
-    for n in preflight():
+    for n in preflight(args.configs.split(",")):
         print("  " + n, flush=True)
     if args.plan:
         for c, q in todo:
             print(f"  {c} {CONFIGS[c]['title']}  {q[0]}  {q[1]}")
+        return
+    if args.render_only:
+        write_results(done)
+        print(f"[done] {RAW.name} 共 {len(done)} 格，plugin_perf.md 的「结果」一节已重新生成", flush=True)
         return
     print("热身：发一句「你好」，不计入结果 ...", flush=True)
     ask("你好", [])
@@ -249,7 +280,7 @@ def main():
         print(f"[{i}/{len(todo)}] {c} {CONFIGS[c]['title']} {qid} ...", flush=True)
         rec = None
         for attempt in range(3):
-            rec = ask(q, CONFIGS[c]["disabled"])
+            rec = ask(q, CONFIGS[c]["disabled"], CONFIGS[c].get("persona"))
             if not rec["error"] and rec["reply"]:
                 break
             if attempt == 2:
