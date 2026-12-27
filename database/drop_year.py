@@ -5,7 +5,7 @@
     python drop_year.py --dataset score --year 2025      # 删掉 2025 年分数线
     python drop_year.py --dataset plan  --year 2026      # 删掉 2026 年招生目录
 
-删掉以后爬虫默认不会再抓它：crawl_score.py 默认只抓 2026 年，crawl_plan.py 默认抓 2026、2027 年。
+删掉以后爬虫默认不会再抓它：两个爬虫默认都只抓 2026 年。
 """
 import argparse
 import re

@@ -2,9 +2,9 @@
 """kaoyan.cn 招生专业目录爬虫（追加版，不覆盖分数线）。
 
 用法:
-    python crawl_plan.py                     # 全部学校, 2026 2027
+    python crawl_plan.py                     # 全部学校, 默认 2026 年
     python crawl_plan.py --only SJTU         # 单校/多校
-    python crawl_plan.py --years 2027        # 指定年份
+    python crawl_plan.py --years 2026        # 指定年份
     python crawl_plan.py --retry             # 只重跑 crawl_plan_failed.txt 里的学校
 
 约定:
@@ -204,7 +204,7 @@ def process(folder, school, sid, years, limit, log=print):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--years", nargs="+", type=int, default=[2026, 2027])
+    ap.add_argument("--years", nargs="+", type=int, default=[2026])
     ap.add_argument("--only", nargs="*", help="只处理指定文件夹名")
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--retry", action="store_true")
