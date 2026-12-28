@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""AstrBot 插件：/introduction 指令，详细介绍刀子能做什么、怎么问、边界在哪。
+"""AstrBot 插件：/introduction 指令：刀子使用指南，不走模型。
 
 这个部署关掉了内置指令（disable_builtin_commands），QQ 指令菜单里的 /introduction 得有人接。
 文案在插件配置里（WebUI 可改），不经过模型，回复是即时的。
