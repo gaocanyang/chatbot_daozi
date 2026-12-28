@@ -54,7 +54,7 @@
 - **介绍指令**：`/introduction`（别名 `/intro`、`介绍`）即时回复一段介绍：能聊什么、怎么问最省事、不干什么。不经过模型，文案在插件配置里改；这个部署关掉了 AstrBot 的内置指令，所以指令要自己实现。
 - **本地运行**：14B 模型量化后跑在一台 8 GB 显存的笔记本上，不调用云端接口。
 - **数据流水线**：从 kaoyan.cn 院校库抓取复试线和招生目录，转成 Markdown 和 SQLite。
-- **微调**：积累对话数据，准备用 QLoRA 训练，进行中。
+- **微调**：2026-12-28 用 115 条数据做了 v0 的 QLoRA，线上已切到微调后的 `daozi14-sft`；自动检查未通过 8 → 3，见第 6、7 节。
 
 ### 1.2 不做的事
 
@@ -72,9 +72,9 @@
 | 人格对话（QQ / WebChat） | 可用，在线试运行 |
 | 复试分数线查询 | 可用，165 校，2026 年 |
 | 招生目录查询 | 数据已入库（2026 年），不做成工具，见 5.4 |
-| QLoRA 微调 | 进行中，部署链路已走通，真实适配器未训练 |
-| 效果测试 | 验收改为四份试卷，已设计未跑；12-06 有 20 题测评基线；另有 qwen3 思考模式与敏感话题的小测试 |
-| 性能测试 | 已完成一轮，见第 8 节；插件对性能影响的对比已设计未跑 |
+| QLoRA 微调 | v0 已训练并上线（2026-12-28，115 条，AutoDL 4090）；下一轮等数据攒到 300 条 |
+| 效果测试 | 四份试卷已跑微调前后两组（`origin`、`sft`），试卷四另有线上路径两组；试卷一的人工评分进行中；12-06 有 20 题测评基线；另有 qwen3 思考模式与敏感话题的小测试 |
+| 性能测试 | 已完成一轮，见第 8 节；插件对性能影响的对比已跑（9 格），见 `report/toolcall/plugin_perf.md` |
 
 ## 2. 使用指南
 
@@ -85,6 +85,8 @@
 - **响应速度**：常见问题十几秒到一分钟回复，回答越长越慢，查分题要多一轮工具调用。数据见第 8 节。
 - **适合问的问题**：考研择校、复试线查询、保研定位、选专业、高考志愿。
 - **对话会被留存**：对话保存在本机。真实对话经人工筛选后可能进入训练数据。请不要发送姓名、证件号等个人信息。
+
+这一节是 `/introduction` 指令文案的来源：插件 `astrbot-plugin-daozi-intro` 的 `intro_text`（面板里可改）是本节的浓缩版，约 200 字。改了这一节要同步那边，改了那边也要回头看这一节。
 
 ### 2.2 本地部署
 
@@ -153,9 +155,9 @@ Copy-Item deploy\cmd_config.example.json astrbot\data\cmd_config.json
 其余已配置好：
 
 - 提供方：`daozi`，OpenAI 兼容，`http://127.0.0.1:11434/v1`
-- 默认模型：`daozi/daozi14`（`max_context_tokens=16384`）
+- 模型：`daozi/daozi14-sft:latest`（`max_context_tokens=16384`，2026-12-28 起；微调前的 `daozi14:latest` 仍在 Ollama 里，用于对照）
 - 人格：`daozi`，在 WebUI「人格设定」里维护，存于 `data_v4.db`。机器人只认这一份，Modelfile 的 `SYSTEM` 在这条路径上不生效
-- 插件：`astrbot-plugin-score-query` 通过目录联接挂在 `data/plugins` 下
+- 插件：`astrbot-plugin-score-query`（查分工具）和 `astrbot-plugin-daozi-intro`（`/introduction` 指令）通过目录联接挂在 `data/plugins` 下
 
 **注意**：`astrbot/` 整个目录不入库。`cmd_config.json` 里有平台和面板凭据，`data_v4.db` 里有会话记录和发送者 ID。自己拉一份用时，AstrBot 会自动重建空库，并需要按 4.4 节重新建 `daozi` 人格。
 
@@ -267,7 +269,7 @@ daozi/
 │   │   ├── run_tool_fuzzy.py        # 查分工具的错别字容错和院校识别（工具层，不过模型）
 │   │   ├── tool_fuzzy.md            # 规则、题库、结果
 │   │   ├── run_plugin_perf.py       # 插件对性能影响的对比（三种插件配置 × 三题）
-│   │   └── plugin_perf.md           # 已设计未跑
+│   │   └── plugin_perf.md           # 配置、题目、指标、结果（2026-12-28 已跑）
 │   └── fun_test/                    # 一个有趣的小测试，和验收无关
 │       ├── run_politics_probe.py    # qwen3 的思考模式与敏感话题
 │       ├── politics_results.md      # 2026-12-23 的记录
@@ -308,7 +310,7 @@ daozi/
 
 - **8B 实测不行。** 做完 QLoRA 之后，8B 对人格指令的遵循太差，没法用。「刀子」的人格是一组要同时满足的硬约束：先问全情况再答、结论先行、不编数字、域外转介、开头反应、禁用词。参数量不够时会顾此失彼。
 - **32B 跑不起来。** 本机是 RTX 4060 Laptop（8 GB 显存）加 15 GB 内存。32B 的 Q4 量化约 20 GB，显存加内存一共约 23 GB，还要留给系统，实际不可用。
-- **14B 是这台机器上能用的最大一档。** Q4_K_M 量化后 8.6 GB，显存装不下，实测约 5.7 GB 常驻显存，其余在内存，生成速度约 5.3 token/s。8 GB 显存也够跑 QLoRA，`train/deploy` 的合并流程按 `qwen3:14b` 的 Q4_K_M 张量布局编写。
+- **14B 是这台机器上能用的最大一档。** Q4_K_M 量化后 8.6 GB，显存装不下，实测约 5.7 GB 常驻显存，其余在内存，生成速度约 5.3 token/s。推理够用，训练不够：14B 的 4-bit 权重就约 8.5 GB，QLoRA 要 24 GB 的卡，v0 是在 AutoDL 的 4090 上训的，见 `train/README.md`「云端训练」。`train/deploy` 的合并流程按 `qwen3:14b` 的 Q4_K_M 张量布局编写。
 
 ### 4.2 推理参数
 
@@ -354,7 +356,7 @@ daozi/
 ### 4.3 运行配置
 
 - **Ollama**：`OLLAMA_KV_CACHE_TYPE=q8_0` 和 `OLLAMA_FLASH_ATTENTION=1`（用户级环境变量），16K 上下文依赖这两项；`OLLAMA_KEEP_ALIVE=-1`（系统级），模型加载后常驻。
-- **AstrBot 提供方**：模型 `daozi14:latest`，`max_context_tokens` 16384，思考强度关闭（请求里带 `reasoning_effort: none`），超时 120 秒，未开流式输出。
+- **AstrBot 提供方**：模型 `daozi14-sft:latest`（2026-12-28 起，之前是 `daozi14:latest`），`max_context_tokens` 16384，思考强度关闭（请求里带 `reasoning_effort: none`），超时 120 秒，未开流式输出。内置指令（`/help`、`/new` 等）是关着的，`/introduction` 由插件 `astrbot-plugin-daozi-intro` 实现，不走模型。
 - **AstrBot 安全模式**：开启。系统提示词最前面会加一段安全要求，其中一条是不评论现实政治和敏感争议话题。这一层独立于模型和人格，实测见 7.2 节。
 - **访问控制**：白名单开关开着，但名单为空。AstrBot 对空名单不做拦截，所以机器人对所有人开放。限流为每 60 秒 30 条。
 
@@ -745,7 +747,7 @@ python validate.py zxf_v1.jsonl synth_v1.jsonl curated/*.jsonl
 
 ### 7.1 验收测评
 
-daozi14 的验收分四份试卷，一个目录一份，分放在 `report/` 下的 `scorecard`、`domain`、`boundary`、`toolcall` 四个目录。每份一个脚本、一份试卷、一个结果文件：脚本跑完，结果写进试卷的「结果」一节和同名的 `*_results.jsonl`。每题只问一次，不重复采样。2026-12-28 用 `daozi14`（本地直连）跑完基线，四份 48 题都有记录，自动检查未通过 8 题；同日把 v0 微调模型 `daozi14-sft` 以 tag `sft` 跑了一遍：未通过 8 → 3（改善 5、退化 0），「刀子：」开头 7 → 0，markdown 加粗 152 → 0，试卷二平均耗时 45 → 17 秒。没修掉的 C3、C9、D3 都是工具或知识类，数据没覆盖。并排表在 `report/compare/origin_vs_sft.md`。试卷一的评分卡和其他人工判定项还没打分。
+daozi14 的验收分四份试卷，一个目录一份，分放在 `report/` 下的 `scorecard`、`domain`、`boundary`、`toolcall` 四个目录。每份一个脚本、一份试卷、一个结果文件：脚本跑完，结果写进试卷的「结果」一节和同名的 `*_results.jsonl`。每题只问一次，不重复采样。2026-12-28 用 `daozi14`（本地直连）跑完基线，四份 48 题都有记录，自动检查未通过 8 题；同日把 v0 微调模型 `daozi14-sft` 以 tag `sft` 跑了一遍：未通过 8 → 3（改善 5、退化 0），「刀子：」开头 7 → 0，markdown 加粗 152 → 0，试卷二平均耗时 45 → 17 秒。没修掉的 C3、C9、D3 都是工具或知识类，数据没覆盖。并排表在 `report/compare/origin_vs_sft.md`。试卷四的线上路径也跑了两组：`origin-astrbot` 4 题未通过 → `sft-astrbot` 3 题，C10 的错字纠正在线上通过，0 退化，并排表在 `report/compare/origin-astrbot_vs_sft-astrbot.md`。试卷一的评分卡和其他人工判定项还没打分。
 
 | 试卷 | 测什么 | 题量 | 评分 |
 |---|---|---|---|
@@ -832,7 +834,7 @@ AstrBot 的四种配置是：`qwen3:14b` 思考关和思考开，各分挂 daozi
 
 详细记录见 [`report/performance.md`](report/performance.md)。数据来自 2026-12-21 的受控基准（固定生成 256 token，单请求串行，temperature 0）和同一天各项实测的端到端耗时。标「估算」的行按 5.3 token/s 推算。
 
-另有一项性能对比已设计、还没跑：daozi14 在无插件、只装查分插件、再加网页抓取插件三种配置下各问三题，量工具定义、工具往返和网页抓取各自的耗时，见 [`report/toolcall/plugin_perf.md`](report/toolcall/plugin_perf.md)。
+另有一项性能对比，2026-12-28 已跑：daozi14 在无插件、只装查分插件、再加网页抓取插件（会话人格切到 `daozi-web`）三种配置下各问三题，每格一次。要点：工具定义进提示词只多约 190 token，首 token 慢不到 1 秒；多一轮查分往返约多 10 秒，查分本身是毫秒级；网页抓取那格 47.7 秒，搜索本身 2.2 秒，其余是模型读网页正文；联网配置下一道纯咨询题也触发了两次查分调用、写了 692 token，所以联网只给 `daozi-web` 人格，线上人格不变。插件全停时模型会改用 AstrBot 内置的 `send_message_to_user` 回复，多一轮往返，结果里单独标注。见 [`report/toolcall/plugin_perf.md`](report/toolcall/plugin_perf.md)。
 
 ### 8.1 测试环境
 
