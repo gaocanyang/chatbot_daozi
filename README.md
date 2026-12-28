@@ -91,7 +91,7 @@
 
 - Windows（脚本里的路径都相对脚本自身位置定位，仓库放在任意目录都能用）
 - [Ollama](https://ollama.com/) ≥ 0.40，已拉取 `qwen3:14b`
-- AstrBot（v4 系列），Python 3.12+
+- AstrBot（v4 系列），Python 3.12+。Python 环境统一用仓库根目录的 `.venv`（AstrBot、`train/` 的脚本共用），安装命令见 [`train/deploy/README.md`](train/deploy/README.md)「一次性准备」第 3 条
 - 显存 8 GB 起可用；16K 上下文需要按下方设置开 KV cache 量化。即使这样，14B 在 8 GB 显存上仍会有部分层下放 CPU
 
 #### 构建模型
@@ -199,6 +199,7 @@ astrbot-plugin-score-query ──只读──▶ database/manual.db
 
 ```
 daozi/
+├── .venv/                           # Python 3.12 环境：AstrBot、train/ 脚本共用，不入库
 ├── Modelfile14.txt                  # 模型定义：FROM qwen3:14b、16K 上下文、对话模板
 │                                    # 其中的 SYSTEM 只供终端和测评路径
 ├── Modelfile14_only_parameters.txt  # 对比测试用：建成 test14，与 daozi14 对照

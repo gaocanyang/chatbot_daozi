@@ -15,18 +15,19 @@
 
 ```powershell
 cd train
+# Python 用仓库根目录的 .venv，见文末「一次性准备」第 3 条
 
 # 1. 转成 GGUF。底座目录只需要配置文件，不需要权重
-.venv\Scripts\python tools\llama.cpp\src\convert_lora_to_gguf.py --base tools\hf-meta\Qwen3-14B --outtype f16 --outfile work\adapter-f16.gguf <适配器目录>
+..\.venv\Scripts\python tools\llama.cpp\src\convert_lora_to_gguf.py --base tools\hf-meta\Qwen3-14B --outtype f16 --outfile work\adapter-f16.gguf <适配器目录>
 
 # 2. 原地合并进 qwen3:14b 的副本。输出放到空间足够的盘上
-.venv\Scripts\python deploy\merge_lora.py --base qwen3:14b --lora work\adapter-f16.gguf --out <临时目录>\daozi14-sft.gguf
+..\.venv\Scripts\python deploy\merge_lora.py --base qwen3:14b --lora work\adapter-f16.gguf --out <临时目录>\daozi14-sft.gguf
 
 # 3. 用新名字导入，和现有模型并存
-.venv\Scripts\python deploy\import_model.py --gguf <临时目录>\daozi14-sft.gguf --name daozi14-sft
+..\.venv\Scripts\python deploy\import_model.py --gguf <临时目录>\daozi14-sft.gguf --name daozi14-sft
 
 # 4. 和现有模型对比
-.venv\Scripts\python deploy\compare_models.py --a daozi14 --b daozi14-sft
+..\.venv\Scripts\python deploy\compare_models.py --a daozi14 --b daozi14-sft
 ```
 
 AstrBot 里把提供方的模型名换成 `daozi14-sft` 就完成切换，换回 `daozi14` 就是回滚。
@@ -49,20 +50,25 @@ AstrBot 里把提供方的模型名换成 `daozi14-sft` 就完成切换，换回
 
 ## 一次性准备
 
-`tools/`、`work/` 和 `.venv/` 都不进版本控制，换机器或重新克隆后按下面重建。
+`tools/`、`work/` 和仓库根目录的 `.venv/` 都不进版本控制，换机器或重新克隆后按下面重建。
 
 1. **llama.cpp 源码**（约 6 MB）：从 [llama.cpp 的发布标签](https://github.com/ggml-org/llama.cpp/releases) 下载源码包，把 `conversion/`、`convert_lora_to_gguf.py`、`gguf-py/` 三个部分放到 `tools\llama.cpp\src\`。预演用的是 `b13327`。
 2. **底座配置**（约 30 MB）：从 Hugging Face 下载 `Qwen/Qwen3-14B` 的 `config.json`、`generation_config.json`、`tokenizer.json`、`tokenizer_config.json`、`vocab.json`、`merges.txt`，放到 `tools\hf-meta\Qwen3-14B\`。
-3. **Python 环境**：
+3. **Python 环境**：用仓库根目录的 `.venv`（Python 3.12；AstrBot 和 `train/corpus/` 的脚本也用它，不再各建一份）：
 
 ```powershell
-cd train
-python -m venv .venv
-.venv\Scripts\python -m pip install torch transformers safetensors huggingface_hub sentencepiece protobuf numpy pyyaml tqdm
-.venv\Scripts\python -m pip install --no-deps tools\llama.cpp\src\gguf-py
+# 在仓库根目录执行
+uv venv .venv --python 3.12
+$py = ".venv\Scripts\python.exe"
+uv pip install --python $py astrbot==4.30.5
+uv pip install --python $py torch==2.16.0 torchaudio==2.11.1 transformers==5.27.1
+uv pip install --python $py safetensors sentencepiece protobuf numpy pyyaml tqdm
+uv pip install --python $py funasr modelscope curl_cffi yt-dlp
+uv pip install --python $py --no-deps train\tools\llama.cpp\src\gguf-py
 ```
 
-`gguf-py` 目录里需要有 `README.md`（也在源码包里），否则 pip 生成元数据会失败。
+没有 uv 就用 `py -3.12 -m venv .venv` 建环境，再用 pip 装同一组包（`.venv\Scripts\python.exe -m pip install …`）。
+`gguf-py` 目录里需要有 `README.md`（也在源码包里），否则生成元数据会失败。
 
 ## 为什么不用官方工具
 
