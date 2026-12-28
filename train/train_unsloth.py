@@ -14,6 +14,7 @@
 """
 import argparse
 import json
+import re
 from pathlib import Path
 
 THINK = "<think>\n\n</think>\n\n"      # Ollama 模板生成时预填的空思考块，训练样本必须带同样的前缀
@@ -21,14 +22,24 @@ A_START = "<|im_start|>assistant\n"
 U_START = "<|im_start|>user\n"
 
 
+_EMPTY_THINK = re.compile(r"(?<=" + re.escape(A_START) + r")<think>\s*</think>\s*")
+
+
+def _normalize(t):
+    """assistant 开头的空思考块统一成 Ollama 模板预填的 THINK。不同 transformers 版本的
+    Qwen3 模板渲染不一样（<think>\\n</think>\\n 或 <think>\\n\\n</think>\\n\\n），token 数相同但不是
+    同一串 token；推理时这一段是预填的，训练样本必须逐 token 一致。"""
+    return _EMPTY_THINK.sub(THINK, t)
+
+
 def build_text(tokenizer, messages):
     """把一条 messages 渲染成训练文本。用模型自带的 chat 模板：Qwen3 的模板会给非思考回答
-    自动补 THINK；万一模板没补（比如被替换过），手动补上，保证和推理时的格式一致。"""
+    自动补空思考块，再统一成 THINK；万一模板没补（比如被替换过），手动补上。"""
     msgs = [dict(m) for m in messages]
-    t = tokenizer.apply_chat_template(msgs, tokenize=False)
+    t = _normalize(tokenizer.apply_chat_template(msgs, tokenize=False))
     if THINK not in t.rsplit(A_START, 1)[1]:
         msgs[-1]["content"] = THINK + msgs[-1]["content"]
-        t = tokenizer.apply_chat_template(msgs, tokenize=False)
+        t = _normalize(tokenizer.apply_chat_template(msgs, tokenize=False))
     return t
 
 
@@ -94,7 +105,9 @@ def main():
     labels = trainer.data_collator([trainer.train_dataset[0]])["labels"][0]
     keep = int((labels != -100).sum())
     print(f"掩码核对：第 1 条共 {lens[0]} token，参与 loss 的 {keep} 个（assistant 段 {alens[0]} 个）")
-    if not alens[0] <= keep <= alens[0] + 20:
+    # 边界 token（<|im_start|>assistant\n 算不算、<|im_end|> 后的换行算不算）各版本不同，允许几个的出入；
+    # 要防的是整条 5,600 个都算进去，或者 assistant 段根本没算
+    if not alens[0] - 6 <= keep <= alens[0] + 20:
         raise SystemExit("掩码不对：system/user 段被算进 loss，或 assistant 段没算全，先别训")
 
     trainer.train()

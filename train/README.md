@@ -72,41 +72,57 @@ train/
 ## 云端训练（AutoDL 4090）
 
 `train_unsloth.py` 用 unsloth 做 QLoRA，产物是标准 PEFT 适配器目录，交给下一节的部署链路。
-整条流程半天以内，按量租卡的花费是个位数元。
+2026-12-28 在 AutoDL 西北B区实测：装环境 17 分钟、下模型 1 小时 46 分、训练 12 分钟；GPU 计费窗口约半小时。
 
-1. **开实例**：算力市场选 RTX 4090 24GB 整卡、按量计费；镜像选 PyTorch 2.7 或 2.8 + CUDA 12.x
-   + Python 3.11/3.12；数据盘默认 50GB 够用。创建后先关机，再用「无卡模式开机」装环境和下模型。
-2. **装环境、下模型**。缓存全部指到数据盘，系统盘只有 30GB：
+1. **开实例**：算力市场选 RTX 4090 24GB 整卡、按量计费；镜像选 PyTorch 2.8 / Python 3.12 / CUDA 12.8；
+   数据盘默认 50GB 够用。创建后先关机，用「无卡模式开机」装环境和下模型，不产生 GPU 费用。
+   选区前先测带宽：西北B区出口总带宽只有 4–5 MB/s，28GB 下了近两小时，多连接也突破不了。
+2. **装环境、下模型**。缓存全部指到数据盘，系统盘只有 30GB。命令一条一条贴，别整块粘贴：
+   终端会把超过窗口宽度的行硬折断，从文档复制出来的 heredoc 结束符也顶不了格，所以环境变量用 `echo` 逐行写。
 
    ```bash
-   cat >> ~/.bashrc <<'EOF'
-   export HF_HOME=/root/autodl-tmp/hf
-   export MODELSCOPE_CACHE=/root/autodl-tmp/ms_cache
-   EOF
+   echo 'export HF_HOME=/root/autodl-tmp/hf' >> ~/.bashrc
+   echo 'export MODELSCOPE_CACHE=/root/autodl-tmp/ms_cache' >> ~/.bashrc
    source ~/.bashrc
-   pip install --no-cache-dir unsloth unsloth_zoo modelscope
-   modelscope download --model Qwen/Qwen3-14B --local_dir /root/autodl-tmp/Qwen3-14B  # 约 28GB
-   git clone https://github.com/gaocanyang/chatbot_daozi.git /root/autodl-tmp/chatbot_daozi
+   pip install --no-cache-dir --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple \
+       unsloth unsloth_zoo modelscope
    ```
 
-   GitHub 拉不动就先 `source /etc/network_turbo`，或在 JupyterLab 里直接上传 `train/sft_v1.jsonl`
-   和 `train/train_unsloth.py`。
+   镜像自带的 pip 源是阿里云 http，默认 15 秒读超时，下 xformers 这种大轮子会断。最新 unsloth 要求
+   torch ≥ 2.9，pip 会把镜像里的 2.8 升到 2.14 并带上 CUDA 13 运行库，无卡模式下约 17 分钟；宿主机
+   驱动要 580 以上，开机后 `cat /proc/driver/nvidia/version` 看一眼。AutoDL 的学术加速已停止维护，
+   GitHub 慢的话用 ghproxy 之类。
+
+   模型走魔搭，约 28GB，放后台，命令末尾的 `< /dev/null` 不能省，否则 ssh 会话要等它下完才退出：
+
+   ```bash
+   nohup python -c "from modelscope import snapshot_download; snapshot_download('Qwen/Qwen3-14B', \
+       local_dir='/root/autodl-tmp/Qwen3-14B')" > /root/autodl-tmp/download.log 2>&1 < /dev/null &
+   tail -f /root/autodl-tmp/download.log
+   ```
+
+   代码用 `git clone`，但先确认远端是最新的，本地没推送的提交克隆不到（2026-12-28 就拉到了 17 条数据的
+   老版本）。不放心就直接把 `train/sft_v1.jsonl` 和 `train/train_unsloth.py` scp 上去，`md5sum` 对一下，
+   `wc -l train/sft_v1.jsonl` 应当是 115。
 3. **正常开机，先自检再训**：
 
    ```bash
    cd /root/autodl-tmp/chatbot_daozi
-   python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B --data train/sft_v1.jsonl        --out /root/autodl-tmp/outputs/v0 --check-only
-   nohup python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B        --data train/sft_v1.jsonl --out /root/autodl-tmp/outputs/v0        --smoke "普通家庭，双非大三，绩点3.2，想考研计算机，值不值？" > train.log 2>&1 &
+   python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B --data train/sft_v1.jsonl \
+       --out /root/autodl-tmp/outputs/v0 --check-only
+   nohup python train/train_unsloth.py --model /root/autodl-tmp/Qwen3-14B \
+       --data train/sft_v1.jsonl --out /root/autodl-tmp/outputs/v0 \
+       --smoke "普通家庭，双非大三，绩点3.2，想考研计算机，值不值？" > train.log 2>&1 < /dev/null &
    tail -f train.log
    ```
 
-   `--check-only` 核对三件事：样本里 assistant 段带 `<think>\n\n</think>\n\n` 前缀，和 Ollama
-   模板预填的一致；整条 token 数约 5,500–5,800，没有超过 `--max-len` 的警告；「掩码核对」里参与
-   loss 的 token 约等于 assistant 段的长度，而不是整条的 5,600。115 条共 24 个优化步，训练约
-   10–15 分钟；显存不够加 `--bs 1 --accum 16`。
-4. **下载、关机**：`outputs/v0/final` 和 `outputs/v0/ckpt/checkpoint-*`（每个 epoch 一份，各约
-   250MB）用 `scp -rP 端口 root@区域主机.autodl.com:/root/autodl-tmp/outputs/v0 .` 或 JupyterLab
-   下载。按量计费关机即停费，数据保留 15 天，训 v1 可以复用同一个实例。
+   `--check-only` 核对两件事：样本里 assistant 段以 `<think>\n\n</think>\n\n` 开头，和 Ollama 模板
+   预填的逐 token 一致（transformers 5.18 和 5.27 的 Qwen3 模板渲染不一样，脚本会统一成双换行）；
+   整条 token 数约 5,500–5,800，没有超过 `--max-len` 的警告。正式训练开头还有一道掩码核对：参与 loss 的
+   token 约 170 个而不是整条的 5,600，不对就自动停。115 条共 24 步，4090 上 12 分钟，每步 23–30 秒；
+   显存不够加 `--bs 1 --accum 16`。
+4. **下载、关机**：`outputs/v0/final` 和 `outputs/v0/ckpt/checkpoint-*`（每个 epoch 一份，共约 750MB）
+   用 scp 或 JupyterLab 下载，对一遍 md5。按量计费关机即停费，数据保留 15 天，训 v1 可以复用同一个实例。
 
 ## 部署训练好的模型
 
