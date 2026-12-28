@@ -1,0 +1,4 @@
+name: astrbot-plugin-daozi-intro
+desc: 刀子的 /introduction 指令：介绍能做什么、怎么问、边界在哪，不走模型
+author: daozi
+version: v1.0

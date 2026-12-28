@@ -51,6 +51,7 @@
 - **升学咨询对话**：先问全基本情况再回答，结论先行，用「四把刀」框架分析考研、保研、择校、选专业等问题。高考志愿、就业、考公留学也在回答范围内。
 - **复试分数线查询**：注册了 LLM 工具 `query_score_line`，覆盖 165 所高校 2026 年的复试线，并能认出约 500 所境外院校。模型不靠记忆报数，查不到就明说；数据来自自建数据库、由工具精确查询，不走 RAG，原因见第 5 节。
 - **两种入口**：QQ 官方机器人和 AstrBot WebChat，背后是同一套模型、人格和工具。
+- **介绍指令**：`/introduction`（别名 `/intro`、`介绍`）即时回复一段介绍：能聊什么、怎么问最省事、不干什么。不经过模型，文案在插件配置里改；这个部署关掉了 AstrBot 的内置指令，所以指令要自己实现。
 - **本地运行**：14B 模型量化后跑在一台 8 GB 显存的笔记本上，不调用云端接口。
 - **数据流水线**：从 kaoyan.cn 院校库抓取复试线和招生目录，转成 Markdown 和 SQLite。
 - **微调**：积累对话数据，准备用 QLoRA 训练，进行中。
@@ -127,10 +128,13 @@ cd astrbot
 astrbot init -y
 cd ..
 
-# 2) 挂插件：联接的目录名必须保持 astrbot-plugin-score-query，目标必须是绝对路径
+# 2) 挂插件：联接的目录名必须和插件目录同名，目标必须是绝对路径
 New-Item -ItemType Junction `
   -Path "$PWD\astrbot\data\plugins\astrbot-plugin-score-query" `
   -Target "$PWD\plugins\astrbot-plugin-score-query"
+New-Item -ItemType Junction `
+  -Path "$PWD\astrbot\data\plugins\astrbot-plugin-daozi-intro" `
+  -Target "$PWD\plugins\astrbot-plugin-daozi-intro"
 
 # 3) 复制脱敏后的配置示例；cmd_config.json 含凭据，不入库
 Copy-Item deploy\cmd_config.example.json astrbot\data\cmd_config.json
@@ -207,14 +211,18 @@ daozi/
 ├── persona/
 │   └── daozi.md                     # 人格系统提示词全文
 │                                    # 需同步到 Modelfile 和 AstrBot 的「人格设定」
-├── plugins/
-│   └── astrbot-plugin-score-query/  # 插件源码（唯一副本，git 跟踪）
+├── plugins/                         # 插件源码，git 跟踪，用联接挂进运行目录
+│   ├── astrbot-plugin-score-query/  # 查分工具：LLM 工具 query_score_line
 │       ├── main.py                  # AstrBot 入口：把工具挂到 AstrBot 上
 │       ├── tool.py                  # 工具的唯一契约：定义、参数处理、本地工具循环
 │       ├── query.py                 # 纯查询逻辑（可脱离 AstrBot 单独测试）
 │       ├── cli.py                   # 终端聊天入口（模型调用查分工具，不经过 AstrBot）
 │       ├── test_tool.py             # 工具定义与工具循环的测试
 │       ├── test_query.py            # 查询逻辑的测试
+│       ├── metadata.yaml
+│   └── astrbot-plugin-daozi-intro/  # /introduction 指令：介绍功能和边界，不走模型
+│       ├── main.py                  # 注册指令，别名 intro、介绍
+│       ├── _conf_schema.json        # 介绍文案在这里，面板里可改
 │       └── metadata.yaml
 ├── deploy/
 │   └── cmd_config.example.json      # 脱敏后的 AstrBot 配置示例
@@ -223,7 +231,8 @@ daozi/
 │       ├── cmd_config.json          # 含平台与面板凭据，由 deploy/ 的示例复制而来
 │       ├── data_v4.db               # 人格、会话、插件配置等运行时数据库
 │       └── plugins/
-│           └── astrbot-plugin-score-query    # 目录联接（junction），指向上面的 plugins/ 那份源码
+│           ├── astrbot-plugin-score-query    # 目录联接（junction），指向上面的 plugins/ 那份源码
+│           └── astrbot-plugin-daozi-intro    # 同上
 ├── database/
 │   ├── schema.sql                   # 表结构，唯一一份定义
 │   ├── build_db.py                  # 按 schema.sql 把各校 data.md 建成 manual.db
@@ -916,7 +925,7 @@ AstrBot 提供方超时是 120 秒，未开流式输出，所以它是一次回�
 ### 其他限制
 
 - 插件靠「向上查找 `database/manual.db`」定位数据库。把插件复制进仓库外的 AstrBot 运行目录时，要设置环境变量 `DAOZI_DB_PATH`；`train/` 的两个脚本同理，用 `--db` 指定 `data_v4.db` 的位置。
-- `astrbot\data\plugins\astrbot-plugin-score-query` 是本机建立的目录联接，不随仓库走：换机器或挪动仓库目录后要重建。删除联接用 `cmd /c rmdir`，只删联接，不动源码。面板里对这个插件点「卸载」或覆盖安装会失败，属预期行为。
+- `astrbot\data\plugins\` 下的两个插件目录（`astrbot-plugin-score-query`、`astrbot-plugin-daozi-intro`）是本机建立的目录联接，不随仓库走：换机器或挪动仓库目录后要重建。删除联接用 `cmd /c rmdir`，只删联接，不动源码。面板里对它们点「卸载」或覆盖安装会失败，属预期行为。
 - 数据库只覆盖 165 所高校，分数线和招生目录都只有 2026 年，覆盖不全时以官网为准。
 - 测评脚本依赖本机 Ollama 与模型标签 `daozi14`。
 - 人格有两份副本：机器人读 WebUI 里的人格，终端和测评读 Modelfile 的 `SYSTEM`，改人格要两处同步。
