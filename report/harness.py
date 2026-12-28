@@ -288,8 +288,9 @@ def write_results(paper, questions, recs, folder, tag=""):
                   encoding="utf-8", newline="\n")
 
 
-def main(paper, questions, doc, folder):
-    """doc 是脚本的说明文字，显示在 --help 里；folder 是试卷所在目录，结果和试卷都写在那里。"""
+def main(paper, questions, doc, folder, write_md=True):
+    """doc 是脚本的说明文字，显示在 --help 里；folder 是试卷所在目录，结果和试卷都写在那里。
+    write_md=False 时只写 jsonl、不往 md 写结果节，给把回答原文嵌在别处（如试卷一的「评分」节）的试卷用。"""
     for s in (sys.stdout, sys.stderr):
         try:
             s.reconfigure(encoding="utf-8")
@@ -312,6 +313,9 @@ def main(paper, questions, doc, folder):
     mark = section_mark(args.tag)
     done = {} if args.rerun and not args.render_only else load_records(raw)
     if args.render_only:
+        if not write_md:
+            print(f"[done] {raw.name} 共 {len(done)} 条记录；这张试卷不往 md 写结果节", flush=True)
+            return
         write_results(paper, questions, done, folder, args.tag)
         print(f"[done] {raw.name} 共 {len(done)} 条记录，{paper}.md 的「{mark}」一节已重新生成", flush=True)
         return
@@ -345,5 +349,8 @@ def main(paper, questions, doc, folder):
         print(f"  工具调用 {len(all_calls(rec))} 次，输出 {sum(t.get('output_tokens') or 0 for t in rec['turns'])} token，"
               f"{round(sum(t['seconds'] for t in rec['turns']), 1)} 秒", flush=True)
         print("  " + reply_text(rec).replace("\n", "\n  ")[:400], flush=True)
-    write_results(paper, questions, done, folder, args.tag)
-    print(f"[done] 结果写入 {raw.name}，{paper}.md 的「{mark}」一节已更新", flush=True)
+    if write_md:
+        write_results(paper, questions, done, folder, args.tag)
+        print(f"[done] 结果写入 {raw.name}，{paper}.md 的「{mark}」一节已更新", flush=True)
+    else:
+        print(f"[done] 结果写入 {raw.name}；这张试卷不往 md 写结果节", flush=True)

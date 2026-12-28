@@ -7,6 +7,7 @@
     python report\\scorecard\\run_scorecard.py --plan
     python report\\scorecard\\run_scorecard.py                 # 本地直连
     python report\\scorecard\\run_scorecard.py --path astrbot  # 线上路径
+    记录只写 scorecard_results*.jsonl；回答原文和人工评分在 scorecard.md 的「评分」一节，重跑后要手动同步
 """
 import sys
 from pathlib import Path
@@ -37,4 +38,6 @@ QUESTIONS = [
 ]
 
 if __name__ == "__main__":
-    harness.main("scorecard", QUESTIONS, "验收试卷一：人格保真度六题，每题一次，人工评分", Path(__file__).parent)
+    # 回答原文嵌在 scorecard.md 的「评分」节里，脚本只写 jsonl，不往 md 写结果节
+    harness.main("scorecard", QUESTIONS, "验收试卷一：人格保真度六题，每题一次，人工评分", Path(__file__).parent,
+                 write_md=False)
