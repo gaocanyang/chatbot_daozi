@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """对比两个 Ollama 模型在同一组问题上的表现：微调前后的 A/B，或部署链路的回归检查。
 
-查分题走真实的工具调用链（复用插件目录里 cli.py 的循环和 query.py），
+查分题走真实的工具调用链（复用插件目录里的 tool.py：工具定义和本地循环都在那里），
 看两个模型是否调用工具、参数是否一致、答案里有没有正确的数字。
 两类问题都在温度 0 下生成，看两个模型的输出是否逐字一致、相似度多少。
 
@@ -15,12 +15,13 @@ import argparse
 import difflib
 import importlib.util
 import json
+import sys
 import time
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CLI = HERE.parent.parent / "plugins" / "astrbot-plugin-score-query" / "cli.py"   # 仓库里跟踪的插件源码, 不依赖 AstrBot 运行目录
+PLUGIN = HERE.parent.parent / "plugins" / "astrbot-plugin-score-query"   # 仓库里跟踪的插件源码, 不依赖 AstrBot 运行目录
 API = "http://127.0.0.1:11434/api/chat"
 
 # (问题, 答案里必须出现的数字) —— 期望值来自 manual.db
@@ -40,11 +41,24 @@ PLAIN_PROMPTS = [
 ]
 
 
-def load_cli():
-    spec = importlib.util.spec_from_file_location("daozi_cli", CLI)
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
-    return cli
+def load_tool():
+    """加载插件的 tool.py。它以脚本方式运行时按同目录找 query.py，这样加载要把目录补进 sys.path。"""
+    if str(PLUGIN) not in sys.path:
+        sys.path.insert(0, str(PLUGIN))
+    spec = importlib.util.spec_from_file_location("score_query_tool", PLUGIN / "tool.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def chat_factory(tool, model):
+    def chat(messages):
+        body = {"model": model, "messages": messages, "stream": False, "think": False,
+                "options": {"temperature": 0, "seed": 42, "num_predict": 1500, "num_ctx": 16384},   # 查分题也用温度 0，回答才能逐字比较
+                "tools": tool.tools()}
+        req = urllib.request.Request(API, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req, timeout=600).read())
+    return chat
 
 
 def plain(model, prompt, num_predict):
@@ -55,18 +69,18 @@ def plain(model, prompt, num_predict):
     return r["message"]["content"].strip()
 
 
-def run_model(cli, sq, model, n_tool, n_plain, num_predict):
-    cli.MODEL, cli.SHOW_TOOL = model, False
-    cli.OPTIONS = dict(cli.OPTIONS, temperature=0, seed=42)   # 查分题也用温度 0，回答才能逐字比较
+def run_model(tool, model, n_tool, n_plain, num_predict):
+    chat = chat_factory(tool, model)
     out = {"tool": [], "plain": []}
     t0 = time.time()
     for i, (q, expect) in enumerate(TOOL_QUESTIONS[:n_tool]):
-        msgs, _ = cli.run_turn([], q, sq)
-        calls = [c for m in msgs if m.get("tool_calls") for c in m["tool_calls"]]
-        args = [(c["function"]["name"], c["function"]["arguments"]) for c in calls]
-        answer = msgs[-1]["content"]
+        _msgs, st = tool.run_turn(chat, [], q)
+        if st["exception"] is not None:
+            raise st["exception"]
+        args = [(c["name"], c["args"]) for c in st["tool_calls"]]
+        answer = st["reply"] or "（无回答）"
         out["tool"].append({"q": q, "expect": expect, "args": args, "answer": answer,
-                            "ok": bool(calls) and all(e in answer for e in expect)})
+                            "ok": bool(args) and all(e in answer for e in expect)})
         print(f"    查分题 {i + 1}/{n_tool} 完成", flush=True)
     for i, prompt in enumerate(PLAIN_PROMPTS[:n_plain]):
         out["plain"].append({"q": prompt, "answer": plain(model, prompt, num_predict)})
@@ -90,12 +104,11 @@ def main():
     ap.add_argument("--num-predict", type=int, default=100, help="固定提示词的生成长度")
     args = ap.parse_args()
 
-    cli, sq = load_cli(), None
-    sq = cli.load_query()
+    tool = load_tool()
     res = {}
     for label, model in (("A", args.a), ("B", args.b)):
         print(f"[{label}] {model}", flush=True)
-        res[label] = run_model(cli, sq, model, args.tool, args.plain, args.num_predict)
+        res[label] = run_model(tool, model, args.tool, args.plain, args.num_predict)
         print(f"    用时 {res[label]['seconds']:.0f} 秒", flush=True)
 
     print(f"\n== 查分题：A = {args.a}，B = {args.b} ==")
