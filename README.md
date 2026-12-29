@@ -724,6 +724,8 @@ python validate.py zxf_v1.jsonl synth_v1.jsonl curated/*.jsonl
 
 训练得到的 LoRA 适配器按 [`train/deploy/README.md`](train/deploy/README.md) 落地，共三步：转成 GGUF、原地合并进 `qwen3:14b` 的副本、`ollama create` 导入。合并不产生中间格式，磁盘只需多一份模型的大小（约 8.6 GB），本机实测合并一次约 12 分钟。`python train/deploy/merge_lora.py --self-test --base qwen3:14b` 可以随时确认编解码仍然正确。
 
+适配器本身放在 GitHub Release [v0.1](https://github.com/gaocanyang/chatbot_daozi/releases/tag/v0.1)：`adapter-f16.gguf`（122 MB，合并脚本直接读）或 HF 格式的 `adapter_model.safetensors` 加 `adapter_config.json`，SHA256 见 release。合并后的 8.64 GB 模型不入库，由 `qwen3:14b` 加适配器用 `merge_lora.py` 重建；随机取整的种子按张量名固定，同一底座应能重建出与验收时相同的文件。
+
 ### 6.4 现状
 
 进行中。底座从 8B 换成 14B，原因是 8B 在 QLoRA 之后对人格指令的遵循太差。部署链路已在 2026-12-15 用占位 LoRA 完整走通；2026-12-28 用 `sft_v1.jsonl` 的 115 条在 AutoDL 4090 上训了 v0：QLoRA 4-bit，r=16、α=32，3 个 epoch 共 24 步 12 分钟，loss 3.36 → 2.1；适配器按 `train/deploy/README.md` 合并进 `qwen3:14b`，导入为 `daozi14-sft`。验收见 7.1：自动检查未通过 8 → 3、退化 0，查分工具调用与基线一致。已知问题三条，都是 v1 的靶子：「结论：」开场白 4 → 31 次，训练数据 115 条里 66 条就这么开头；合并后的模型在带列表的多段回答里会把 `\n` 写成 `\r\r\n`（词表 5928 号 token，训练数据和未合并的 LoRA 都没有，是随机取整的噪声让 `\n\n` 和它的近亲 token logit 接近，下游剥掉 `\r` 即可）；域外闲聊 B4 自称「失恋的痛，刀子也经历过」，和人格的「不是任何真人的化身」冲突。115 条低于 6.1 建议的 300 条，v0 的定位是走通链路。微调刻进权重的是身份、口吻、格式和几个动作习惯，规则本身仍在人格提示词和查分工具里（7.3 的对照实验），所以部署时两者都不能省。训练脚本是 `train/train_unsloth.py`（unsloth QLoRA，AutoDL 4090），步骤见 [`train/README.md`](train/README.md) 的「云端训练」。

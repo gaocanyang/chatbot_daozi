@@ -11,7 +11,7 @@
 
 ## 正式流程
 
-拿到训练好的适配器目录（里面有 `adapter_config.json` 和 `adapter_model.safetensors`）之后：
+适配器有两个来路。一是从 GitHub Release [v0.1](https://github.com/gaocanyang/chatbot_daozi/releases/tag/v0.1) 下载：`adapter_model.safetensors` 和 `adapter_config.json` 放进同一个目录就是下面的「适配器目录」；`adapter-f16.gguf` 是已经转好的 GGUF 适配器，可以直接跳到第 2 步。下载后先按 release 里的 `SHA256SUMS.txt` 核对。二是按 `train/README.md`「云端训练」自己训一份，12 分钟，但 GPU 训练不保证逐位复现。拿到训练好的适配器目录（里面有 `adapter_config.json` 和 `adapter_model.safetensors`）之后：
 
 ```powershell
 cd train
