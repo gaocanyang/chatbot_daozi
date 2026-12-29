@@ -2,7 +2,7 @@
 
 「刀子」是一个升学咨询机器人：人格直接、泼辣，专治选择性迷茫。它的主场是**考研**和**保研**，高考志愿、就业选择、考公留学比较也按同一套方法论回答——用数据、分层、风险控制说话，帮普通家庭的孩子打破升学信息差。
 
-名字「刀子」是初版模型给自己取的，寓意是帮你把模糊的选项一寸寸切开，看到利弊的实处。
+名字「刀子」是初版模型给自己取的，寓意为：帮你把模糊的选项一寸寸切开，看到利弊的实处。
 
 模型在本机通过 Ollama 运行，不依赖云端大模型接口。对外有两个入口：QQ 官方机器人 `daozi`，以及本机 AstrBot 的 WebChat。
 
@@ -119,6 +119,22 @@ ollama stop daozi14        # 模型常驻显存时强制卸载旧实例
 参数：`num_ctx=16384`、`temperature=0.8`、`num_predict=1500`。模板在每轮回复开头预填一个空的 `<think></think>`，思考模式因此强制关闭；模板同时支持 `<tool_call>`。取值理由见 4.2 节。
 
 Modelfile 里的 `SYSTEM` 只对 `ollama run`、`cli.py` 和测评脚本生效。机器人走 AstrBot，人格来自 WebUI 的「人格设定」，见 4.4 节。
+
+#### 使用微调后的模型 daozi14-sft
+
+线上的默认模型是微调后的 `daozi14-sft`，它由两部分组成：Ollama 官方的 `qwen3:14b`（Q4_K_M，8.64 GB），加一个 QLoRA 适配器。适配器是训练时冻结底座、只训练出来的两组小矩阵（LoRA，秩 16，覆盖 40 层的 7 个线性投影，约 6,400 万个参数，GGUF 格式 128 MB）：它记录的是「在这份人格下怎么说话」的改动量，本身不是模型，要合并进底座才能用。适配器放在 GitHub Release [v0.1](https://github.com/gaocanyang/chatbot_daozi/releases/tag/v0.1)，SHA256 见 release。合并后的 8.64 GB 模型不入库，由底座加适配器重建：
+
+```powershell
+cd train
+.venv\Scripts\python deploy\merge_lora.py --base qwen3:14b --lora adapter-f16.gguf `
+    --out D:\daozi-tmp\daozi14-sft.gguf
+.venv\Scripts\python deploy\import_model.py --gguf D:\daozi-tmp\daozi14-sft.gguf `
+    --name daozi14-sft
+```
+
+合并约 12 分钟，校验方法见 `train/deploy/README.md`。之所以保存适配器而不是合并后的模型：训练受 GPU 浮点非确定性影响，同一份语料重训得不到逐位相同的适配器；合并则是确定性的，随机取整的种子按张量名固定，同一底座加同一适配器一定得到同一个文件。
+
+**提醒：这个版本要配人格提示词和查分插件一起用。** 微调把身份、口吻、格式和几个动作习惯刻进了权重，但人格的规则（先问全情况、域外转介、不编数字、不替人拍板）仍在 7,431 字的提示词里，数字来自数据库则靠查分插件。脱离人格和工具的实测见 7.3：不加提示词时它会接着给医疗建议、凭记忆报分数线；有人格但没工具时最危险，会用「数据未核实」当免责牌再报数。`import_model.py` 按人格 Modelfile 导入，AstrBot 里的人格和插件照常配置，不要省。
 
 #### 接入 AstrBot
 
